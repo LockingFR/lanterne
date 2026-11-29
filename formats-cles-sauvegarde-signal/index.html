@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr" data-l="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob:; worker-src 'self'; manifest-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Retrouver sa clé Signal et reconnaître son format de sauvegarde · Lanterne</title>
+<meta name="description" content="Distinguez clé locale à 64 caractères, phrase Android ancienne, sauvegarde sécurisée et export JSON.">
+<link rel="canonical" href="https://lanterne-backup.com/formats-cles-sauvegarde-signal/">
+<link rel="alternate" hreflang="fr" href="https://lanterne-backup.com/formats-cles-sauvegarde-signal/">
+<link rel="alternate" hreflang="en" href="https://lanterne-backup.com/en/signal-backup-formats-and-keys/">
+<link rel="alternate" hreflang="x-default" href="https://lanterne-backup.com/en/signal-backup-formats-and-keys/">
+<meta property="og:title" content="Retrouver sa clé Signal et reconnaître son format de sauvegarde">
+<meta property="og:description" content="Distinguez clé locale à 64 caractères, phrase Android ancienne, sauvegarde sécurisée et export JSON.">
+<meta property="og:url" content="https://lanterne-backup.com/formats-cles-sauvegarde-signal/">
+<meta property="og:type" content="article">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:image" content="https://lanterne-backup.com/assets/og.png">
+<script src="../assets/lang.js"></script>
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/style.css">
+<meta name="theme-color" content="#0d6b5c">
+</head>
+<body>
+<div class="wrap">
+<header class="top"><div class="brand"><a href="../"><img src="../assets/icon.svg" alt="" width="26" height="26">Lanterne</a></div></header>
+<main class="article">
+<h1>Retrouver sa clé Signal et reconnaître son format de sauvegarde</h1>
+<p class="lead">Distinguez clé locale à 64 caractères, phrase Android ancienne, sauvegarde sécurisée et export JSON.</p>
+<p>Commencez par les réglages de sauvegarde sur l’appareil d’origine. La clé doit correspondre au type de sauvegarde que vous avez créé. Un code PIN Signal et un code d’inscription répondent à d’autres usages.</p>
+<h2>Quel fichier avez-vous ?</h2>
+<table><thead><tr><th scope="col">Fichier ou service</th><th scope="col">À vérifier</th></tr></thead><tbody><tr><td>Dossier local récent avec des éléments main et metadata</td><td>Structure v2 vérifiée sur données fictives et vecteurs documentés. Ouvrir avec la clé correspondante.</td></tr><tr><td>Fichier Android ancien .backup</td><td>Vérifier la phrase secrète à 30 chiffres et utiliser un lecteur ou une restauration compatible avec l’ancien format.</td></tr><tr><td>Signal Secure Backups</td><td>Suivre le parcours officiel dans Signal. Une clé à 64 caractères seule ne donne aucun dossier local à ouvrir.</td></tr><tr><td>Export JSON/JSONL de conversations</td><td>Traiter ce fichier comme une copie potentiellement lisible en clair. Vérifier son format avant de l’ouvrir.</td></tr></tbody></table>
+<p>Si vous ne retrouvez ni sauvegarde compatible ni clé correspondante, vérifiez d’abord si l’appareil d’origine affiche toujours les conversations. Conservez tout fichier existant et gardez les clés hors des tickets d’assistance. <a href="https://support.signal.org/hc/en-us/articles/10074659364122-Backups-and-Device-Transfers-on-Signal">Aide Signal</a> · <a href="https://support.signal.org/hc/en-us/articles/360007059752-Backup-and-Restore-Messages">Ancien format Android</a></p>
+<p>Signal documente aussi des dossiers avec backup.db, attachments et manifest.json. Ils restent hors du périmètre vérifié de Lanterne. Une clé de 64 caractères ne suffit pas pour identifier le format. <a href="https://support.signal.org/hc/en-us/articles/10066926526362-Android-On-device-Backups">Sauvegardes Android actuelles</a></p>
+
+<p>Pour lire le texte depuis le téléphone si le sélecteur de dossiers est indisponible, choisissez <code>main</code> et <code>metadata</code> ensemble. Pour inclure les médias, transférez le dossier entier sur ordinateur. La <a href="../#limites">page du lecteur</a> détaille les tailles acceptées.</p>
+<p class="callout">Ne donnez jamais votre clé de récupération à quelqu'un qui vous la demande par message ou par téléphone, même s'il dit travailler pour Signal. Avec la sauvegarde, elle donne accès à tous vos messages.</p>
+<p><small>Les libellés des menus peuvent varier selon la version. Référence : l'<a href="https://support.signal.org/hc/en-us/articles/10074659364122-Backups-and-Device-Transfers-on-Signal">assistance de Signal</a>.</small></p>
+<a class="cta" href="../#outil">Ouvrir ma sauvegarde</a>
+<p class="related"><a href="../sauvegarde-signal-android/">Sauvegarde Signal sur Android : la créer et la lire</a> · <a href="../sauvegarde-signal-iphone/">Sauvegarde Signal sur iPhone : la créer et la lire</a> · <a href="../sauvegarde-signal-desktop/">Sauvegarde Signal Desktop : la créer et la lire</a> · <a href="../lire-sauvegarde-signal/">Lire une sauvegarde Signal sur ordinateur</a> · <a href="../restauration-signal-echouee/">Que faire si la restauration d’une sauvegarde Signal échoue ?</a> · <a href="../lire-export-signal-jsonl/">Comment ouvrir un export de conversations Signal en JSON ou JSONL</a></p>
+<p><small>Lanterne n'est pas affilié à Signal Technology Foundation. <a hreflang="en" href="../en/signal-backup-formats-and-keys/">English version</a></small></p>
+</main>
+</div>
+</body>
+</html>

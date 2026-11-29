@@ -4,14 +4,17 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob:; worker-src 'self'; manifest-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Signal restore failed: what to check · Lanterne</title>
-<meta name="description" content="Signal restore failing? Incomplete folder, wrong key, skipped step: what to check, and how to read your messages anyway.">
+<title>What to do when a Signal backup will not restore · Lanterne</title>
+<meta name="description" content="Identify the backup type, preserve your files and choose the suitable restore or read-only workflow.">
 <link rel="canonical" href="https://lanterne-backup.com/en/signal-restore-failed/">
 <link rel="alternate" hreflang="fr" href="https://lanterne-backup.com/restauration-signal-echouee/">
 <link rel="alternate" hreflang="en" href="https://lanterne-backup.com/en/signal-restore-failed/">
 <link rel="alternate" hreflang="x-default" href="https://lanterne-backup.com/en/signal-restore-failed/">
-<meta property="og:title" content="Signal restore failed: what to check">
-<meta property="og:description" content="Signal restore failing? Incomplete folder, wrong key, skipped step: what to check, and how to read your messages anyway.">
+<meta property="og:title" content="What to do when a Signal backup will not restore">
+<meta property="og:description" content="Identify the backup type, preserve your files and choose the suitable restore or read-only workflow.">
+<meta property="og:url" content="https://lanterne-backup.com/en/signal-restore-failed/">
+<meta property="og:type" content="article">
+<meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://lanterne-backup.com/assets/og.png">
 <script src="../../assets/lang.js"></script>
 <link rel="icon" href="../../assets/icon.svg" type="image/svg+xml">
@@ -22,19 +25,19 @@
 <div class="wrap">
 <header class="top"><div class="brand"><a href="../../en/"><img src="../../assets/icon.svg" alt="" width="26" height="26">Lanterne</a></div></header>
 <main class="article">
-<h1>Signal restore failed: what to check</h1>
-<p class="lead">Signal restore failing? Incomplete folder, wrong key, skipped step: what to check, and how to read your messages anyway.</p>
-<h2>What to check</h2>
-<ul><li><strong>The right folder.</strong> Select the whole backup folder, not a file inside it.</li>
-<li><strong>The right device.</strong> The folder must be on the phone you're restoring to. If it doesn't show up, restart the phone.</li>
-<li><strong>The right moment.</strong> Restore is offered during registration. If you skipped it, you generally need to register again. <strong>Careful:</strong> reinstalling erases the messages on the phone; don't do it if it holds messages you haven't backed up.</li>
-<li><strong>The right key.</strong> A new key doesn't open older backups. Signal cannot recover a lost key.</li></ul>
-<h2>Read your messages anyway</h2>
-<p>Keep an untouched copy of the folder, then open it in Lanterne. If it opens, the key is right and the message file is intact. You can read and export your chats, but not put them back into Signal.</p>
+<h1>What to do when a Signal backup will not restore</h1>
+<p class="lead">Identify the backup type, preserve your files and choose the suitable restore or read-only workflow.</p>
+<p>Keep a copy of the original backup before retrying. Write down the Signal version and the exact error without sharing your key. Confirm that the backup finished copying and that the guide matches your operating system and backup format.</p>
+<h2>Restore or read</h2>
+<p>Follow Signal’s official instructions if you want to put chats back into the app. If you simply need to read messages, Lanterne can open supported local archives on a computer. An encrypted archive still needs the matching key and the required files. Media unavailable in the source will not appear in the viewer.</p>
+<p>If chats are still visible on the original device, check its built-in export and backup options before resetting it. <a href="https://support.signal.org/hc/en-us/articles/10074659364122-Backups-and-Device-Transfers-on-Signal">Signal Support</a> · <a href="../../en/#outil">Lanterne</a></p>
+<p>In the fictional Lanterne test, a missing metadata file fails, and a .backup file on its own does not match the v2 folder. After an error, check the filenames and backup family. Share only diagnostic counters or codes.</p>
+
+<p>To read text on a phone without a folder picker, choose <code>main</code> and <code>metadata</code> together. To include media, move the entire folder to a computer. See the <a href="../../en/#limites">reader limits</a> for accepted sizes.</p>
 <p class="callout">Never give your recovery key to anyone who asks for it by message or phone, even if they claim to work for Signal. Together with the backup, it unlocks all your messages.</p>
-<p><small>Menu labels can vary between versions. Reference: <a href="https://support.signal.org/">Signal support</a>.</small></p>
-<a class="cta" href="../../en/">Open my backup</a>
-<p class="related"><a href="../../en/signal-backup-android/">Signal backup on Android: create it and read it</a> · <a href="../../en/signal-backup-iphone/">Signal backup on iPhone: create it and read it</a> · <a href="../../en/signal-backup-desktop/">Signal Desktop backup: create it and read it</a></p>
+<p><small>Menu labels can vary between versions. Reference: <a href="https://support.signal.org/hc/en-us/articles/10074659364122-Backups-and-Device-Transfers-on-Signal">Signal support</a>.</small></p>
+<a class="cta" href="../../en/#outil">Open my backup</a>
+<p class="related"><a href="../../en/signal-backup-android/">Signal backup on Android: create it and read it</a> · <a href="../../en/signal-backup-iphone/">Signal backup on iPhone: create it and read it</a> · <a href="../../en/signal-backup-desktop/">Signal Desktop backup: create it and read it</a> · <a href="../../en/read-signal-backup/">Read a Signal backup on your computer</a> · <a href="../../en/signal-backup-formats-and-keys/">Find your Signal recovery key and identify your backup format</a> · <a href="../../en/read-signal-jsonl-export/">Open a Signal chat export in JSON or JSONL</a></p>
 <p><small>Lanterne is not affiliated with Signal Technology Foundation. <a hreflang="fr" href="../../restauration-signal-echouee/">Version française</a></small></p>
 </main>
 </div>

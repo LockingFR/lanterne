@@ -1,8 +1,7 @@
 (() => {
 "use strict";
 const $ = s => document.querySelector(s);
-const td = new TextDecoder();
-const enc = new TextEncoder();
+const { open, readMedia, droppedFiles, createStats, omits, safeCode, limits, normAEP, hex, asBytes, pause, newModel } = globalThis.LanterneBackup;
 
 /* ---------- langue ---------- */
 let LANG = window.LANTERNE.initial; // voir lang.js
@@ -14,7 +13,7 @@ const TX = {
     pick:"Choisissez une conversation.", deleted:"Ce message a été supprimé.", viewonce:"Média à vue unique", payment:"Paiement", gift:"Badge cadeau",
     poll:"Sondage", contact:"Contact partagé", story:"Réponse à une story", sticker:"Autocollant", call:"Appel", gcall:"Appel de groupe",
     gchange:"Le groupe a été modifié", timer:"Le minuteur des messages éphémères a changé", profile:"a changé de nom", session:"Changement de session ou de numéro",
-    event:"Événement", attach:"Pièce jointe", more:"Afficher les messages précédents", copied:"Conversation copiée.", copyFail:"Copie refusée : le texte est sélectionné, faites Ctrl+C.",
+    event:"Événement", attach:"Pièce jointe", more:"Messages précédents", next:"Messages suivants", copied:"Conversation copiée.", copyFail:"Copie refusée : le texte est sélectionné, faites Ctrl+C.",
     needFiles:"Choisissez un dossier ou les fichiers main et metadata.", needKey:"La clé doit faire 64 caractères.", badKey:"Clé incorrecte pour cette sauvegarde (signature HMAC invalide).",
     fs:"Cette sauvegarde utilise la confidentialité persistante (sauvegarde distante) et ne peut pas être ouverte hors ligne.", noSnap:"Aucun sous-dossier contenant main et metadata n'a été trouvé.",
     done:"Sauvegarde déchiffrée.", working:"Déchiffrement en cours…", found:"Sauvegarde trouvée :", media:"fichiers médias indexés", derive:"Clés dérivées (HKDF-SHA256)",
@@ -26,7 +25,7 @@ const TX = {
     pick:"Pick a chat.", deleted:"This message was deleted.", viewonce:"View-once media", payment:"Payment", gift:"Gift badge",
     poll:"Poll", contact:"Shared contact", story:"Story reply", sticker:"Sticker", call:"Call", gcall:"Group call",
     gchange:"The group was changed", timer:"Disappearing message timer changed", profile:"changed their name", session:"Session or number change",
-    event:"Event", attach:"Attachment", more:"Show earlier messages", copied:"Chat copied.", copyFail:"Copy refused: the text is selected, press Ctrl+C.",
+    event:"Event", attach:"Attachment", more:"Earlier messages", next:"Later messages", copied:"Chat copied.", copyFail:"Copy refused: the text is selected, press Ctrl+C.",
     needFiles:"Choose a folder or the main and metadata files.", needKey:"The key must be 64 characters.", badKey:"Wrong key for this backup (invalid HMAC signature).",
     fs:"This backup uses forward secrecy (remote backup) and can't be opened offline.", noSnap:"No subfolder containing main and metadata was found.",
     done:"Backup decrypted.", working:"Decrypting…", found:"Backup found:", media:"media files indexed", derive:"Keys derived (HKDF-SHA256)",
@@ -39,12 +38,14 @@ function setLang(l) {
   LANG = l; document.documentElement.setAttribute("data-l", l); document.documentElement.lang = l;
   $("#lang-fr").setAttribute("aria-pressed", l === "fr"); $("#lang-en").setAttribute("aria-pressed", l === "en");
   $("#q").placeholder = T("search");
+  $("#q").setAttribute("aria-label", T("search"));
   if (MODEL) renderAll();
+  if (files.length) $("#picked").textContent = T("selected")(files.length);
 }
 function pickLang(l) {
   const saved = window.LANTERNE.choose(l);
   // Rien d'ouvert ni de saisi : on va sur la page de cette langue. Sinon on traduit sur place pour ne rien perdre.
-  const idle = MODEL && MODEL.sample && !FILES.length && !$("#aep").value;
+  const idle = MODEL && MODEL.sample && !selectionJob && !loadJob && !files.length && !$("#aep").value;
   if (idle && l !== LANG && l !== PAGE_LANG && window.LANTERNE.go(l, !saved)) return;
   setLang(l);
 }
@@ -52,110 +53,11 @@ $("#lang-fr").onclick = () => pickLang("fr");
 $("#lang-en").onclick = () => pickLang("en");
 
 /* ---------- utilitaires ---------- */
-const hex = u => Array.from(u, b => b.toString(16).padStart(2, "0")).join("");
-function b64ToBytes(s) { try { const bin = atob(String(s).replace(/-/g, "+").replace(/_/g, "/")); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; } catch (e) { return new Uint8Array(0); } }
-const asBytes = v => v instanceof Uint8Array ? v : (typeof v === "string" ? b64ToBytes(v) : new Uint8Array(0));
-const num = v => v == null ? 0 : Number(v);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
-function concat(...arrs) { const n = arrs.reduce((a, b) => a + b.length, 0); const o = new Uint8Array(n); let p = 0; for (const a of arrs) { o.set(a, p); p += a.length; } return o; }
-
-/* ---------- crypto (réimplémentation du format v2) ---------- */
-const INFO_BACKUP_KEY = enc.encode("20240801_SIGNAL_BACKUP_KEY");
-const INFO_LOCAL_META = enc.encode("20241011_SIGNAL_LOCAL_BACKUP_METADATA_KEY");
-const INFO_MSG_PREFIX = enc.encode("20241007_SIGNAL_BACKUP_ENCRYPT_MESSAGE_BACKUP:");
-const normAEP = s => s.replace(/\s+/g, "").replace(/#/g, "O").replace(/=/g, "0").toLowerCase();
-
-async function hkdf(ikm, len, info) {
-  const k = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
-  // sel absent = 32 octets nuls (RFC 5869), identique à Hkdf::new(None, ikm)
-  return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info }, k, len * 8));
-}
-async function hmacOk(keyBytes, data, tag) {
-  const k = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
-  return crypto.subtle.verify("HMAC", k, tag, data);
-}
-// AES-256-CBC sans contrôle du bourrage : on ajoute un bloc qui se déchiffre en bourrage PKCS7 valide.
-async function cbcRaw(keyBytes, iv, ct) {
-  if (ct.length % 16) throw new Error("ciphertext length");
-  const key = await crypto.subtle.importKey("raw", keyBytes, "AES-CBC", false, ["encrypt", "decrypt"]);
-  const last = ct.length ? ct.subarray(ct.length - 16) : iv;
-  const extra = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-CBC", iv: last }, key, new Uint8Array(16).fill(16))).subarray(0, 16);
-  return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-CBC", iv }, key, concat(ct, extra)));
-}
-function stripPkcs7(u) { const n = u[u.length - 1]; if (n >= 1 && n <= 16 && n <= u.length) { for (let i = 1; i <= n; i++) if (u[u.length - i] !== n) return u; return u.subarray(0, u.length - n); } return u; }
-async function gunzip(u8) {
-  const ds = new DecompressionStream("gzip");
-  const w = ds.writable.getWriter(); w.write(u8).catch(() => {}); w.close().catch(() => {});
-  const r = ds.readable.getReader(); const chunks = []; let n = 0;
-  try { for (;;) { const { done, value } = await r.read(); if (done) break; chunks.push(value); n += value.length; } }
-  catch (e) { if (!n) throw e; } // octets parasites après la fin du flux gzip : on garde ce qui est décompressé
-  const o = new Uint8Array(n); let p = 0; for (const c of chunks) { o.set(c, p); p += c.length; } return o;
-}
-
-/* ---------- protobuf minimal ---------- */
-function rv(b, p) { let r = 0, m = 1, x; do { if (p >= b.length) throw new Error("varint"); x = b[p++]; r += (x & 0x7f) * m; m *= 128; } while (x & 0x80); return [r, p]; }
-function* fields(b) {
-  let p = 0;
-  while (p < b.length) {
-    let t; [t, p] = rv(b, p); const f = Math.floor(t / 8), w = t % 8; let v;
-    if (w === 0) [v, p] = rv(b, p);
-    else if (w === 2) { let l; [l, p] = rv(b, p); v = b.subarray(p, p + l); p += l; }
-    else if (w === 5) { v = b.subarray(p, p + 4); p += 4; }
-    else if (w === 1) { v = b.subarray(p, p + 8); p += 8; }
-    else throw new Error("wire " + w);
-    yield [f, w, v];
-  }
-}
-// Schéma partiel de Backup.proto (numéros de champs). v=varint s=texte b=octets, sinon sous-message ; 3e élément = répété.
-const S = {
-  BackupInfo: { 1:["version","v"], 2:["backupTimeMs","v"] },
-  Frame: { 2:["recipient","Recipient"], 3:["chat","Chat"], 4:["chatItem","ChatItem"] },
-  Recipient: { 1:["id","v"], 2:["contact","Contact"], 3:["group","Group"], 4:["distributionList","E"], 5:["self","E"], 6:["releaseNotes","E"], 7:["callLink","E"] },
-  Contact: { 1:["aci","b"], 3:["username","s"], 4:["e164","v"], 11:["profileGivenName","s"], 12:["profileFamilyName","s"], 16:["nickname","Name"], 18:["systemGivenName","s"], 19:["systemFamilyName","s"], 20:["systemNickname","s"] },
-  Name: { 1:["given","s"], 2:["family","s"] },
-  Group: { 5:["snapshot","GroupSnapshot"] }, GroupSnapshot: { 2:["title","Blob"] }, Blob: { 1:["title","s"] },
-  Chat: { 1:["id","v"], 2:["recipientId","v"] },
-  ChatItem: { 1:["chatId","v"], 2:["authorId","v"], 3:["dateSent","v"], 8:["incoming","E"], 9:["outgoing","E"], 10:["directionless","E"],
-    11:["standardMessage","SM"], 12:["contactMessage","E"], 13:["stickerMessage","StM"], 14:["remoteDeletedMessage","E"], 15:["updateMessage","Upd"],
-    16:["paymentNotification","E"], 17:["giftBadge","E"], 18:["viewOnceMessage","E"], 19:["directStoryReplyMessage","E"], 20:["poll","E"], 22:["adminDeletedMessage","E"] },
-  SM: { 1:["quote","Quote"], 2:["text","Text"], 3:["attachments","MA",1], 4:["linkPreview","LP",1], 5:["longText","FP"], 6:["reactions","Rx",1] },
-  Text: { 1:["body","s"], 2:["bodyRanges","BR",1] }, BR: { 1:["start","v"], 2:["length","v"], 3:["mentionAci","b"], 4:["style","v"] },
-  Quote: { 1:["targetSentTimestamp","v"], 2:["authorId","v"], 3:["text","Text"], 4:["attachments","QA",1] }, QA: { 1:["contentType","s"], 2:["fileName","s"] },
-  Rx: { 1:["emoji","s"], 2:["authorId","v"] },
-  MA: { 1:["pointer","FP"], 2:["flag","v"] },
-  FP: { 4:["contentType","s"], 7:["fileName","s"], 8:["width","v"], 9:["height","v"], 10:["caption","s"], 13:["locatorInfo","LI"] },
-  LI: { 3:["size","v"], 9:["localKey","b"], 10:["plaintextHash","b"] },
-  LP: { 1:["url","s"], 2:["title","s"], 3:["image","FP"], 4:["description","s"] },
-  StM: { 1:["sticker","Sticker"], 2:["reactions","Rx",1] }, Sticker: { 4:["emoji","s"], 5:["data","FP"] },
-  Upd: { 1:["simpleUpdate","E"], 2:["groupChange","E"], 3:["expirationTimerChange","E"], 4:["profileChange","PC"], 5:["threadMerge","E"], 6:["sessionSwitchover","E"], 7:["individualCall","E"], 8:["groupCall","E"], 9:["learnedProfileChange","E"], 10:["pollTerminate","E"], 11:["pinMessage","E"] },
-  PC: { 1:["previousName","s"], 2:["newName","s"] },
-  E: {}
-};
-function dec(b, name) {
-  const sch = S[name], o = {};
-  for (const [f, w, v] of fields(b)) {
-    const d = sch[f]; if (!d) continue;
-    const [k, t, rep] = d; let val;
-    if (t === "v") { if (w !== 0) continue; val = v; }
-    else if (w !== 2) continue;
-    else if (t === "s") val = td.decode(v);
-    else if (t === "b") val = v.slice();
-    else val = dec(v, t);
-    if (rep) (o[k] || (o[k] = [])).push(val); else o[k] = val;
-  }
-  return o;
-}
+const num = v => Number(v ?? 0);
 
 /* ---------- modèle ---------- */
-let MODEL = null, CUR = null, SHOWN = 300, MEDIA = null;
-function newModel() { return { info: {}, rec: new Map(), chats: new Map(), items: new Map(), aci: new Map(), sample: false, nItems: 0 }; }
-function addFrame(M, fr) {
-  if (fr.recipient) {
-    const r = fr.recipient; M.rec.set(String(r.id), r);
-    if (r.contact && r.contact.aci) M.aci.set(hex(asBytes(r.contact.aci)), String(r.id));
-  } else if (fr.chat) M.chats.set(String(fr.chat.id), fr.chat);
-  else if (fr.chatItem) { const it = fr.chatItem, k = String(it.chatId); let a = M.items.get(k); if (!a) M.items.set(k, a = []); a.push(it); M.nItems++; }
-}
+let MODEL = null, CUR = null, WINDOW_END = null, MEDIA = null;
 function recName(r) {
   if (!r) return T("unknown");
   if (r.self) return T("you");
@@ -205,28 +107,45 @@ function updText(it) {
 }
 
 /* ---------- médias ---------- */
-const mediaCache = new Map();
-async function mediaUrl(fp) {
-  if (!MEDIA || !fp || !fp.locatorInfo) return null;
-  const li = fp.locatorInfo, lk = asBytes(li.localKey), ph = asBytes(li.plaintextHash);
-  if (lk.length !== 64 || !ph.length) return null;
-  const name = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", concat(ph, lk))));
-  if (mediaCache.has(name)) return mediaCache.get(name);
-  const f = MEDIA.get(name) || MEDIA.get(hex(ph));
-  if (!f) { mediaCache.set(name, "missing"); return "missing"; }
-  try {
-    const buf = new Uint8Array(await f.arrayBuffer());
-    let plain;
-    if (MEDIA.plain) plain = buf; // export en clair : fichier non chiffré
-    else {
-      const iv = buf.subarray(0, 16), ct = buf.subarray(16, buf.length - 32), tag = buf.subarray(buf.length - 32);
-      if (!(await hmacOk(lk.subarray(32), buf.subarray(0, buf.length - 32), tag))) throw new Error("mac");
-      plain = await cbcRaw(lk.subarray(0, 32), iv, ct);
-      const size = num(li.size); if (size && size <= plain.length) plain = plain.subarray(0, size); else plain = stripPkcs7(plain);
-    }
-    const url = URL.createObjectURL(new Blob([plain], { type: fp.contentType || "application/octet-stream" }));
-    mediaCache.set(name, url); return url;
-  } catch (e) { mediaCache.set(name, "fail"); return "fail"; }
+let archive = new AbortController(), view = new AbortController();
+const viewUrls = new Set(), downloadUrls = new Set();
+let mediaSeen = new Map();
+
+function revokeAll(urls) {
+  urls.forEach(url => URL.revokeObjectURL(url));
+  urls.clear();
+}
+function newView() {
+  view.abort();
+  revokeAll(viewUrls);
+  view = new AbortController();
+}
+function releaseArchive() {
+  newView();
+  archive.abort();
+  archive = new AbortController();
+  revokeAll(downloadUrls);
+  mediaSeen = new Map();
+  MEDIA = null;
+}
+function saveBlob(blob, name, milliseconds = 60000) {
+  const url = URL.createObjectURL(blob);
+  downloadUrls.add(url);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => { if (downloadUrls.delete(url)) URL.revokeObjectURL(url); }, milliseconds);
+}
+function filename(name, fallback) {
+  return String(name || fallback).replace(/[^\p{L}\p{N}._ -]+/gu, "_").replace(/^\.+/, "").slice(0, 120) || fallback;
+}
+function recordMedia(result, pointer) {
+  const id = result.id || hex(asBytes(pointer?.locatorInfo?.plaintextHash));
+  if (id.length === 64 && mediaSeen.size < limits.files) mediaSeen.set(id, result.reason || "ok");
+  if ($("#diagDetails").open && diagnostic) preview.textContent = diagText();
 }
 
 /* ---------- rendu ---------- */
@@ -253,23 +172,34 @@ function renderAll() {
     const items = MODEL.items.get(o.id); const lastTxt = itemSummary(items[items.length - 1]);
     const b = document.createElement("button"); b.type = "button"; b.className = "chatbtn"; b.setAttribute("aria-current", o.id === CUR ? "true" : "false");
     b.innerHTML = `<span class="av" style="background:${colorFor(nm)}">${esc((nm.trim()[0] || "?").toUpperCase())}</span><div><div class="nm">${esc(nm)}</div><div class="pv">${esc(lastTxt)}</div></div><span class="ct">${hits ? hits + "✓" : o.n}</span>`;
-    b.onclick = () => { CUR = o.id; SHOWN = 300; renderAll(); };
+    b.onclick = () => { CUR = o.id; WINDOW_END = null; renderAll(); };
     list.appendChild(b);
   }
   renderConv();
 }
+function pageButton(label, target) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn small more";
+  button.textContent = label;
+  button.onclick = () => { WINDOW_END = target; renderConv(); };
+  return button;
+}
 function renderConv() {
+  newView();
   const box = $("#msgs"); box.innerHTML = "";
   if (!CUR || !MODEL.chats.get(CUR)) { $("#convTitle").textContent = "—"; box.innerHTML = `<div class="empty">${T("pick")}</div>`; return; }
   const ch = MODEL.chats.get(CUR); $("#convTitle").textContent = chatName(ch);
   const isGroup = !!(MODEL.rec.get(String(ch.recipientId)) || {}).group;
   const items = MODEL.items.get(CUR) || []; const q = $("#q").value.trim().toLowerCase();
   if (!items.length) { box.innerHTML = `<div class="empty">${T("none")}</div>`; return; }
-  const start = Math.max(0, items.length - SHOWN);
-  if (start > 0) { const mb = document.createElement("button"); mb.type = "button"; mb.className = "btn small more"; mb.textContent = T("more") + ` (${start})`; mb.onclick = () => { SHOWN += 500; renderConv(); }; box.appendChild(mb); }
+  const end = Math.min(items.length, WINDOW_END ?? items.length);
+  const start = Math.max(0, end - 300);
+  if (start > 0) box.append(pageButton(T("more"), start));
+  if (end < items.length) box.append(pageButton(T("next"), Math.min(items.length, end + 300)));
   let lastDay = "";
   const frag = document.createDocumentFragment(); const pend = [];
-  for (let i = start; i < items.length; i++) {
+  for (let i = start; i < end; i++) {
     const it = items[i], ms = num(it.dateSent), day = fmtDay(ms);
     if (day !== lastDay) { const d = document.createElement("div"); d.className = "day"; d.textContent = day; frag.appendChild(d); lastDay = day; }
     if (it.updateMessage) { const d = document.createElement("div"); d.className = "sys"; d.textContent = updText(it) + " · " + fmtTime(ms); frag.appendChild(d); continue; }
@@ -294,21 +224,68 @@ function renderConv() {
     html += `<div class="tm">${fmtTime(ms)}</div>`;
     m.innerHTML = html; frag.appendChild(m);
   }
-  box.appendChild(frag); box.scrollTop = box.scrollHeight;
-  if (MEDIA) for (const [m, fps, isLong] of pend) fps.forEach(async (fp, j) => {
-    const url = await mediaUrl(fp); const slot = isLong ? null : m.querySelector(`[data-att="${j}"]`);
-    if (!url) return;
-    if (url === "missing" || url === "fail") { if (slot) slot.textContent += " · " + T(url === "missing" ? "mediaMissing" : "mediaFail"); return; }
-    if (isLong) { try { const t = await (await fetch(url)).text(); const tx = m.querySelector(".tx"); if (tx) tx.textContent = t; } catch (e) {} return; }
-    const ct = (fp.contentType || "").toLowerCase(); let el;
-    if (ct.startsWith("image/")) { el = document.createElement("img"); el.alt = fp.caption || fp.fileName || ""; el.loading = "lazy"; }
-    else if (ct.startsWith("video/")) { el = document.createElement("video"); el.controls = true; el.preload = "metadata"; }
-    else if (ct.startsWith("audio/")) { el = document.createElement("audio"); el.controls = true; }
-    else { el = document.createElement("a"); el.href = url; el.download = fp.fileName || "fichier"; el.textContent = "📎 " + (fp.fileName || T("attach")); el.className = "att"; }
-    if (el.tagName !== "A") el.src = url;
-    slot && slot.replaceWith(el);
-  });
+  box.appendChild(frag);
+  box.scrollTop = WINDOW_END === null ? box.scrollHeight : 0;
+  if (MEDIA) renderMedia(pend, MEDIA, view.signal).catch(() => {});
 }
+
+async function renderMedia(entries, media, signal) {
+  let total = 0;
+  for (const [message, pointers, isLong] of entries) {
+    for (const [index, pointer] of pointers.entries()) {
+      if (signal.aborted) return;
+      const slot = message.querySelector('[data-att="' + index + '"]');
+      if (total >= 32 * 1024 * 1024) {
+        if (slot) slot.textContent += " · " + T("mediaBudget");
+        continue;
+      }
+      const result = await readMedia(pointer, media, { signal, text: isLong });
+      recordMedia(result, pointer);
+      if (result.reason) {
+        if (slot) slot.textContent += " · " + T(result.reason === "missing" ? "mediaMissing" : result.reason === "size" ? "mediaBudget" : "mediaFail");
+        continue;
+      }
+      if (result.blob.size > 32 * 1024 * 1024 - total) {
+        if (slot) slot.textContent += " · " + T("mediaBudget");
+        continue;
+      }
+      total += result.blob.size;
+      if (isLong) {
+        const text = await result.blob.text();
+        if (signal.aborted) return;
+        const target = message.querySelector(".tx") || document.createElement("div");
+        target.className = "tx";
+        target.textContent = text;
+        if (!target.isConnected) message.prepend(target);
+        continue;
+      }
+      if (signal.aborted) return;
+      if (!slot) continue;
+      const url = URL.createObjectURL(result.blob);
+      viewUrls.add(url);
+      const type = result.blob.type;
+      let element;
+      if (type.startsWith("image/")) {
+        element = document.createElement("img");
+        element.alt = pointer.caption || pointer.fileName || "";
+        element.loading = "lazy";
+      } else if (type.startsWith("video/") || type.startsWith("audio/")) {
+        element = document.createElement(type.split("/")[0]);
+        element.controls = true;
+        element.preload = "none";
+      } else {
+        element = document.createElement("a");
+        element.href = url;
+        element.download = filename(pointer.fileName, "attachment");
+        element.textContent = "📎 " + (pointer.fileName || T("attach"));
+        element.className = "att";
+      }
+      if (element.tagName !== "A") element.src = url;
+      slot.replaceWith(element);
+    }
+  }
+}
+
 function convText() {
   if (!CUR) return "";
   const ch = MODEL.chats.get(CUR); const lines = [chatName(ch), ""];
@@ -320,35 +297,53 @@ function convText() {
 }
 $("#copyTxt").onclick = async () => {
   const s = convText(); if (!s) return;
-  try { await navigator.clipboard.writeText(s); status(T("copied"), "ok"); }
-  catch (e) { const ta = document.createElement("textarea"); ta.value = s; ta.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(ta); ta.select(); status(T("copyFail")); setTimeout(() => ta.remove(), 8000); }
+  const signal = archive.signal;
+  try { await navigator.clipboard.writeText(s); if (!signal.aborted) status(T("copied"), "ok"); }
+  catch { if (!signal.aborted) offerClipboardFallback(s); }
 };
 $("#dlTxt").onclick = () => {
   const s = convText(); if (!s) return;
-  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([s], { type: "text/plain;charset=utf-8" }));
-  a.download = (chatName(MODEL.chats.get(CUR)) || "conversation").replace(/[^\w\- ]+/g, "_") + ".txt"; document.body.appendChild(a); a.click(); a.remove();
+  saveBlob(new Blob([s], { type: "text/plain;charset=utf-8" }), filename(chatName(MODEL.chats.get(CUR)), "conversation") + ".txt");
 };
 let qTimer; $("#q").addEventListener("input", () => { clearTimeout(qTimer); qTimer = setTimeout(() => { if (MODEL) renderAll(); }, 150); });
 
 /* ---------- export HTML autonome ---------- */
-const safeMime = s => /^[a-z0-9]+\/[a-z0-9.+-]+$/i.test(s || "") ? s.toLowerCase() : "application/octet-stream";
-const dataUri = (blob, mime) => new Promise((res, rej) => { const r = new FileReader(); r.onerror = () => rej(r.error); r.onload = () => { const s = String(r.result); res("data:" + mime + ";base64," + s.slice(s.indexOf(",") + 1)); }; r.readAsDataURL(blob); });
-async function exportMedia(fp, label) {
-  const name = esc(fp && (fp.fileName || fp.contentType) || label);
-  const url = await mediaUrl(fp);
-  if (!url || url === "missing" || url === "fail") return `<div class="att">📎 ${name}${url ? " · " + esc(T(url === "missing" ? "mediaMissing" : "mediaFail")) : ""}</div>`;
-  const mime = safeMime(fp.contentType), uri = await dataUri(await (await fetch(url)).blob(), mime);
-  if (mime.startsWith("image/")) return `<img alt="${name}" src="${uri}">`;
-  if (mime.startsWith("video/")) return `<video controls src="${uri}"></video>`;
-  if (mime.startsWith("audio/")) return `<audio controls src="${uri}"></audio>`;
-  return `<a class="att" download="${name}" href="${uri.replace(/^data:[^;]+/, "data:application/octet-stream")}">📎 ${name}</a>`;
+const dataUri = blob => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onerror = () => reject(reader.error);
+  reader.onload = () => resolve(String(reader.result));
+  reader.readAsDataURL(blob);
+});
+function mediaNotice(label, reason) {
+  return '<div class="att">📎 ' + label + ' · ' + esc(T(reason === "missing" ? "mediaMissing" : reason === "size" ? "mediaBudget" : "mediaFail")) + '</div>';
 }
-async function exportHtml() {
+async function exportMedia(pointer, label, job) {
+  const name = esc(pointer?.fileName || label);
+  if (job.mediaBytes >= limits.archive) {
+    job.omitted++;
+    return mediaNotice(name, "size");
+  }
+  const result = await readMedia(pointer, job.media, { signal: job.signal });
+  job.signal.throwIfAborted();
+  recordMedia(result, pointer);
+  if (result.reason || result.blob.size + job.mediaBytes > limits.archive) {
+    job.omitted++;
+    return mediaNotice(name, result.reason || "size");
+  }
+  job.mediaBytes += result.blob.size;
+  const mime = result.blob.type, uri = await dataUri(result.blob);
+  if (mime.startsWith("image/")) return '<img alt="' + name + '" src="' + uri + '">';
+  if (mime.startsWith("video/")) return '<video controls src="' + uri + '"></video>';
+  if (mime.startsWith("audio/")) return '<audio controls src="' + uri + '"></audio>';
+  return '<a class="att" download="' + esc(filename(pointer?.fileName, "attachment")) + '" href="' + uri + '">📎 ' + name + '</a>';
+}
+async function exportHtml(job) {
   const id = CUR, ch = MODEL.chats.get(id), items = MODEL.items.get(id) || [], title = chatName(ch);
   const group = !!(MODEL.rec.get(String(ch.recipientId)) || {}).group;
   const parts = [`<!doctype html><html lang="${LANG}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src data:; style-src 'unsafe-inline'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>body{margin:0 auto;max-width:760px;padding:24px 16px;font:16px/1.5 system-ui,sans-serif;background:#f1f3ee;color:#18211d;display:flex;flex-direction:column;gap:8px}h1{font-size:1.6rem}.d,.s{align-self:center;color:#56615b;font-size:.85rem}.d{margin-top:16px;font-weight:700}.m{align-self:flex-start;max-width:80%;background:#fff;border-radius:16px;padding:9px 14px;overflow-wrap:anywhere;break-inside:avoid}.o{align-self:flex-end;background:#0d6b5c;color:#fff}.x{white-space:pre-wrap}.a{font-weight:700;font-size:.8rem}.t{font-size:.72rem;opacity:.7;text-align:right}.q{border-left:3px solid #b9770e;padding-left:8px;font-size:.88rem;opacity:.85}.att{display:block;color:inherit}img,video{display:block;max-width:100%;max-height:480px;border-radius:8px}@media print{body{background:#fff}.m{border:1px solid #ccc}.o{background:#fff;color:#000}}</style></head><body><h1>${esc(title)}</h1>`];
-  let day = "", tick = performance.now(), buf = "";
+  let day = "", tick = performance.now(), buf = "", stored = 0;
   for (const it of items) {
+    job.signal.throwIfAborted();
     const ms = num(it.dateSent), dd = fmtDay(ms);
     if (dd !== day) { buf += `<div class="d">${esc(dd)}</div>`; day = dd; }
     if (it.updateMessage) { buf += `<div class="s">${esc(updText(it))} · ${fmtTime(ms)}</div>`; continue; }
@@ -357,179 +352,269 @@ async function exportHtml() {
     const sm = it.standardMessage;
     if (sm) {
       if (sm.quote) buf += `<div class="q"><b>${esc(recName(MODEL.rec.get(String(sm.quote.authorId))))}</b><br>${esc(bodyText(sm.quote.text) || ((sm.quote.attachments || []).length ? T("attach") : "…"))}</div>`;
-      for (const a of sm.attachments || []) buf += await exportMedia(a.pointer, T("attach"));
+      for (const a of sm.attachments || []) buf += await exportMedia(a.pointer, T("attach"), job);
       let tx = bodyText(sm.text);
-      if (sm.longText) { const u = await mediaUrl(sm.longText); if (u && u.startsWith("blob:")) tx = await (await fetch(u)).text(); }
+      if (sm.longText) {
+        const result = await readMedia(sm.longText, job.media, { signal: job.signal, text: true });
+        if (result.blob) tx = await result.blob.text();
+        else { job.omitted++; tx = tx || T("longtext"); }
+      }
       if (tx) buf += `<div class="x">${esc(tx)}</div>`;
       for (const lp of sm.linkPreview || []) if (lp.url) buf += `<div class="att">🔗 ${esc(lp.title || lp.url)}</div>`;
       if (sm.reactions && sm.reactions.length) buf += `<div>${sm.reactions.map(r => esc(r.emoji || "")).join(" ")}</div>`;
-    } else if (it.stickerMessage && it.stickerMessage.sticker && it.stickerMessage.sticker.data) buf += await exportMedia(it.stickerMessage.sticker.data, T("sticker"));
+    } else if (it.stickerMessage && it.stickerMessage.sticker && it.stickerMessage.sticker.data) buf += await exportMedia(it.stickerMessage.sticker.data, T("sticker"), job);
     else buf += `<i>${esc(itemSummary(it) || T("event"))}</i>`;
     buf += `<div class="t">${fmtTime(ms)}</div></div>\n`;
-    if (buf.length > 1e6) { parts.push(new Blob([buf])); buf = ""; }
+    if (buf.length > 1e6) {
+      const part = new Blob([buf]);
+      stored += part.size;
+      if (stored > limits.archive * 2) throw new Error("export_limit");
+      parts.push(part); buf = "";
+    }
     if (performance.now() - tick > 60) { await pause(); tick = performance.now(); }
   }
-  parts.push(buf, "</body></html>");
-  const u = URL.createObjectURL(new Blob(parts, { type: "text/html;charset=utf-8" })), a = document.createElement("a");
-  a.href = u; a.download = (title || "conversation").replace(/[^\p{L}\p{N}_\- ]+/gu, "_") + ".html"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+  job.signal.throwIfAborted();
+  parts.push(buf);
+  if (job.omitted) parts.push('<p class="s">' + esc(T("partialExport")) + ' ' + job.omitted + '</p>');
+  parts.push("</body></html>");
+  saveBlob(new Blob(parts, { type: "text/html;charset=utf-8" }), filename(title, "conversation") + ".html");
 }
 $("#dlHtml").onclick = async () => {
-  if (!CUR) return;
-  const b = $("#dlHtml"); b.disabled = true; status(T((MODEL.items.get(CUR) || []).length > 20000 ? "exportBig" : "exporting"));
-  try { await exportHtml(); status(T("exportOk"), "ok"); } catch (e) { status(T("exportFail"), "err"); }
-  b.disabled = false;
+  if (!CUR || exportJob) return;
+  const job = { signal: archive.signal, media: MEDIA, mediaBytes: 0, omitted: 0 };
+  exportJob = job;
+  $("#dlHtml").disabled = true;
+  status(T("exporting"));
+  try {
+    await exportHtml(job);
+    if (!job.signal.aborted) status(job.omitted ? T("partialExport") + " " + job.omitted : T("exportOk"), job.omitted ? "partial" : "ok");
+  } catch {
+    if (!job.signal.aborted) status(T("exportFail"), "err");
+  } finally {
+    if (exportJob === job) {
+      exportJob = null;
+      $("#dlHtml").disabled = false;
+    }
+  }
 };
 
+﻿
 /* ---------- entrée ---------- */
-let FILES = [];
-function status(msg, kind) { const s = $("#status"); s.textContent = msg; s.className = "status" + (kind ? " " + kind : ""); }
-/* Diagnostic : uniquement des informations de structure (tailles, compteurs, étapes), jamais de clé, nom, chemin ni contenu. */
-let DIAG = null;
-const pause = () => new Promise(r => setTimeout(r, 0));
-function diagText() {
-  const d = DIAG || {}, types = {}; let media = 0;
-  if (MODEL && !MODEL.sample && d.ok) for (const arr of MODEL.items.values()) for (const it of arr) {
-    const k = ["standardMessage","contactMessage","stickerMessage","remoteDeletedMessage","updateMessage","paymentNotification","giftBadge","viewOnceMessage","directStoryReplyMessage","poll","adminDeletedMessage"].find(x => it[x]) || "inconnu";
-    types[k] = (types[k] || 0) + 1; if (it.standardMessage && it.standardMessage.attachments) media += it.standardMessage.attachments.length;
+let files = [], loadJob = null, selectionJob = null, exportJob = null, diagnostic = null;
+const logEl = $("#log");
+const messages = {
+  fr: {
+    reset: "Le lecteur a été réinitialisé.",
+    cancelled: "Opération annulée. Les fichiers et la clé ont été retirés du lecteur.",
+    partial: "Archive partielle. Éléments ignorés :",
+    partialExport: "Export partiel. Fichiers joints omis :",
+    mediaBudget: "média au-delà de la limite de lecture",
+    selected: count => count + " fichier(s) sélectionné(s)",
+    stage: { selection: "Sélection des fichiers", metadata: "Lecture des métadonnées", integrity: "Vérification d’intégrité", decrypt: "Déchiffrement", records: "Lecture des trames", jsonl: "Lecture de l’export JSONL", complete: "Lecture terminée" },
+    errors: { wrong_key: "Clé incorrecte pour cette sauvegarde ou fichier principal altéré.", no_files: "Choisissez d’abord les fichiers de sauvegarde.", key_length: "La clé doit faire 64 caractères.", missing_pair: "Les fichiers main et metadata doivent être côte à côte.", duplicate_files: "Plusieurs fichiers portant le même rôle ont été trouvés. Sélectionnez une seule sauvegarde.", legacy: "Ancien format Android .backup à 30 chiffres. Consultez le guide Android.", remote: "Le format Secure Backups distant n’est pas pris en charge.", unsupported: "Ce navigateur ne fournit pas les fonctions de lecture requises.", file_limit: "Fichier trop volumineux. Consultez les limites de lecture.", expanded_limit: "Le volume de données décompressées dépasse la limite.", record_limit: "Une trame ou ligne dépasse la limite de lecture.", record_count: "Trop de trames pour le budget de cette session.", too_many_files: "La sélection contient trop de fichiers ou de niveaux de dossiers.", metadata: "Les métadonnées sont illisibles.", ciphertext: "Le fichier principal est tronqué ou dans un format différent.", gzip: "Impossible de décompresser cette archive.", header: "L’en-tête de la sauvegarde est incomplet ou illisible.", read: "Lecture interrompue, format incomplet ou mémoire insuffisante." }
+  },
+  en: {
+    reset: "The reader has been reset.",
+    cancelled: "Cancelled. Files and recovery key were cleared from this reader.",
+    partial: "Partial archive. Items skipped:",
+    partialExport: "Partial export. Attachments omitted:",
+    mediaBudget: "media exceeds the reading limit",
+    selected: count => count + " file(s) selected",
+    stage: { selection: "File selection", metadata: "Reading metadata", integrity: "Checking integrity", decrypt: "Decrypting", records: "Reading frames", jsonl: "Reading JSONL export", complete: "Finished reading" },
+    errors: { wrong_key: "Wrong key for this backup, or the main file was modified.", no_files: "Choose backup files first.", key_length: "Recovery key must contain 64 characters.", missing_pair: "Place main and metadata next to each other.", duplicate_files: "Several files have the same role. Select one backup.", legacy: "Old Android .backup format with a 30-digit key. See the Android guide.", remote: "Remote Secure Backups are unsupported.", unsupported: "This browser lacks the required APIs.", file_limit: "File too large. See the reading limits.", expanded_limit: "Decompressed data exceeded the reading limit.", record_limit: "A frame or line is larger than the reading limit.", record_count: "Too many frames for the session budget.", too_many_files: "Too many selected files or folder levels.", metadata: "Unreadable metadata.", ciphertext: "The main file is truncated or in a different format.", gzip: "Could not decompress this archive.", header: "The backup header is missing or invalid.", read: "Reading interrupted, format incomplete or memory exhausted." }
   }
-  const st = { ok: 0, missing: 0, fail: 0 }; mediaCache.forEach(v => { st[v === "missing" || v === "fail" ? v : "ok"]++; });
-  return ["Lanterne diagnostic 1", "ua: " + navigator.userAgent, "etape: " + (d.step || "-"), "resultat: " + (d.ok ? "ok" : d.ok === false ? "echec" : "-"), "erreur: " + (d.error || "-"),
-    "tailles: main=" + (d.main || 0) + " metadata=" + (d.meta || 0) + " clair=" + (d.raw || 0), "trames: " + (d.frames || 0) + " illisibles=" + (d.bad || 0),
-    "champs inconnus (trame): " + JSON.stringify(d.unknown || {}), "types: " + JSON.stringify(types), "pieces jointes: " + media + " indexees=" + (MEDIA ? MEDIA.size : 0) + " ouvertes=" + JSON.stringify(st)].join("\n");
+};
+for (const language of ["fr", "en"]) Object.assign(TX[language], messages[language]);
+
+function status(message, kind) {
+  const target = $("#status");
+  target.textContent = message;
+  target.className = "status" + (kind ? " " + kind : "");
+}
+
+function diagText() {
+  if (!diagnostic) return "";
+  const { stats, code, outcome } = diagnostic;
+  const media = {};
+  mediaSeen.forEach(reason => { media[reason] = (media[reason] || 0) + 1; });
+  return "Lanterne diagnostic 2\n" + JSON.stringify({
+    stage: stats.stage, result: outcome, code, bytes: stats.bytes, frames: stats.frames,
+    omitted: stats.omitted, unsupportedFieldsByRecordType: stats.unsupportedFields, unknownTopLevelFields: stats.unknown, mediaChecks: media
+  }, null, 2);
+}
+const preview = $("#diagPreview");
+function refreshDiagnostic() {
+  $("#diagDetails").hidden = !diagnostic;
+  if (diagnostic) preview.textContent = diagText();
+  else {
+    $("#diagDetails").open = false;
+    preview.textContent = "";
+  }
+}
+$("#diagDetails").addEventListener("toggle", refreshDiagnostic);
+let clipboardFallback = null;
+function offerClipboardFallback(value) {
+  clipboardFallback?.remove();
+  const field = document.createElement("textarea");
+  clipboardFallback = field;
+  field.value = value;
+  field.setAttribute("aria-label", T("copyFail"));
+  field.className = "clipboard-fallback";
+  document.body.append(field);
+  field.select();
+  status(T("copyFail"));
+  setTimeout(() => {
+    field.remove();
+    if (clipboardFallback === field) clipboardFallback = null;
+  }, 8000);
 }
 $("#diag").onclick = async () => {
-  const s = diagText();
-  try { await navigator.clipboard.writeText(s); status(T("diagOk"), "ok"); }
-  catch (e) { const ta = document.createElement("textarea"); ta.value = s; ta.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(ta); ta.select(); status(T("copyFail")); setTimeout(() => ta.remove(), 8000); }
+  const value = diagText(), current = diagnostic;
+  if (!value) return;
+  preview.textContent = value;
+  try { await navigator.clipboard.writeText(value); if (diagnostic === current) status(T("diagOk"), "ok"); }
+  catch { if (diagnostic === current) offerClipboardFallback(value); }
 };
-const logEl = $("#log"); const log = m => { const li = document.createElement("li"); li.textContent = m; logEl.appendChild(li); };
+
 function updGo() {
-  const n = normAEP($("#aep").value).length;
-  const kc = $("#keycount"); kc.textContent = n + " / 64"; kc.className = n === 64 ? "good" : "";
-  const hasJsonl = FILES.some(f => /\.jsonl$/i.test(f.name));
-  $("#go").disabled = !(FILES.length && (n === 64 || hasJsonl));
+  const normalized = normAEP($("#aep").value);
+  const keycount = $("#keycount");
+  const valid = /^[a-z0-9]{64}$/.test(normalized);
+  const noMain = !files.some(file => file.name === "main");
+  const noKey = noMain && files.some(file => /\.(?:jsonl|backup)$/i.test(file.name));
+  keycount.textContent = normalized.length + " / 64";
+  keycount.className = valid ? "good" : "";
+  $("#go").disabled = Boolean(loadJob || selectionJob || !files.length || (!valid && !noKey));
+  $("#cancel").hidden = !(loadJob || selectionJob);
+}
+function clearOpened() {
+  releaseArchive();
+  exportJob = null;
+  clearTimeout(qTimer);
+  $("#q").value = "";
+  MODEL = sample(); CUR = null; WINDOW_END = null;
+  $("#dlHtml").disabled = false;
+  clipboardFallback?.remove();
+  clipboardFallback = null;
+  renderAll();
+}
+function stopInput() {
+  loadJob?.abort();
+  selectionJob?.abort();
+  loadJob = selectionJob = null;
+}
+function reset(cancelled) {
+  stopInput();
+  files = [];
+  $("#dirInput").value = $("#fileInput").value = $("#aep").value = "";
+  $("#picked").textContent = "";
+  logEl.replaceChildren();
+  diagnostic = null;
+  refreshDiagnostic();
+  clearOpened();
+  status(T(cancelled ? "cancelled" : "reset"), "ok");
+  updGo();
+}
+function setFiles(list) {
+  const dirty = loadJob || (MODEL && !MODEL.sample);
+  stopInput();
+  if (dirty) $("#aep").value = "";
+  diagnostic = null;
+  refreshDiagnostic();
+  clearOpened();
+  logEl.replaceChildren();
+  if (list.length > limits.files) {
+    files = [];
+    $("#dirInput").value = $("#fileInput").value = "";
+    status(T("errors").too_many_files, "err");
+  } else {
+    files = Array.from(list);
+    status("");
+  }
+  $("#picked").textContent = files.length ? T("selected")(files.length) : "";
+  updGo();
 }
 $("#aep").addEventListener("input", updGo);
-function setFiles(list) {
-  FILES = Array.from(list || []);
-  const snaps = FILES.filter(f => f.name === "main").length;
-  $("#picked").textContent = FILES.length ? `${FILES.length} fichier(s)` + (snaps ? ` · ${snaps}× main` : "") : "";
-  updGo();
-}
-$("#dirInput").addEventListener("change", e => setFiles(e.target.files));
-$("#fileInput").addEventListener("change", e => setFiles(e.target.files));
+$("#pickDir").onclick = () => $("#dirInput").click();
+$("#pickFiles").onclick = () => $("#fileInput").click();
+$("#reset").onclick = () => reset(false);
+$("#cancel").onclick = () => reset(true);
+$("#dirInput").addEventListener("change", event => {
+  $("#fileInput").value = "";
+  setFiles(event.target.files);
+});
+$("#fileInput").addEventListener("change", event => {
+  $("#dirInput").value = "";
+  setFiles(event.target.files);
+});
 const drop = $("#drop");
-drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragover", event => { event.preventDefault(); drop.classList.add("over"); });
 drop.addEventListener("dragleave", () => drop.classList.remove("over"));
-drop.addEventListener("drop", async e => {
-  e.preventDefault(); drop.classList.remove("over");
-  const items = Array.from(e.dataTransfer.items || []); const out = [];
-  async function walk(entry, path) {
-    if (entry.isFile) { const f = await new Promise((res, rej) => entry.file(res, rej)); out.push(Object.assign(f, { _path: path + f.name })); }
-    else if (entry.isDirectory) { const r = entry.createReader(); for (;;) { const ents = await new Promise((res, rej) => r.readEntries(res, rej)); if (!ents.length) break; for (const en of ents) await walk(en, path + entry.name + "/"); } }
-  }
-  const entries = items.map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
-  if (entries.length) { for (const en of entries) await walk(en, ""); setFiles(out); } else setFiles(e.dataTransfer.files);
-});
-const pathOf = f => f._path || f.webkitRelativePath || f.name;
-function dirOf(p) { const i = p.lastIndexOf("/"); return i < 0 ? "" : p.slice(0, i); }
-
-function indexMedia(files, plain) {
-  const map = new Map(); map.plain = plain;
-  for (const f of files) {
-    const parts = pathOf(f).split("/");
-    if (parts.length >= 3 && parts[parts.length - 3] === "files" && parts[parts.length - 2].length === 2) map.set(parts[parts.length - 1].toLowerCase(), f);
-  }
-  return map.size ? map : null;
-}
-
-async function openV2(aepRaw) {
-  const aep = normAEP(aepRaw); DIAG.step = "cle";
-  if (aep.length !== 64 || !/^[a-z0-9]+$/.test(aep)) throw new Error(T("needKey"));
-  // regroupe main + metadata par dossier, garde le plus récent
-  const byDir = new Map();
-  for (const f of FILES) if (f.name === "main" || f.name === "metadata") { const d = dirOf(pathOf(f)); const o = byDir.get(d) || {}; o[f.name] = f; byDir.set(d, o); }
-  const snaps = [...byDir.entries()].filter(([, o]) => o.main && o.metadata).sort((a, b) => a[0] < b[0] ? 1 : -1);
-  if (!snaps.length) throw new Error(T("noSnap"));
-  const [dir, snap] = snaps[0]; DIAG.step = "metadata"; DIAG.main = snap.main.size; DIAG.meta = snap.metadata.size;
-  log(`${T("found")} ${dir || "main + metadata"}`);
-  MEDIA = indexMedia(FILES, false); if (MEDIA) log(`${MEDIA.size} ${T("media")}`);
-
-  const backupKey = await hkdf(enc.encode(aep), 32, INFO_BACKUP_KEY);
-  const metaKey = await hkdf(backupKey, 32, INFO_LOCAL_META);
-  log(T("derive"));
-  const meta = new Uint8Array(await snap.metadata.arrayBuffer());
-  let iv = null, ct = null;
-  for (const [f, w, v] of fields(meta)) if (f === 2 && w === 2) for (const [f2, , v2] of fields(v)) { if (f2 === 1) iv = v2; else if (f2 === 2) ct = v2; }
-  if (!iv || !ct) throw new Error("metadata : encryptedBackupId absent");
-  const counter = iv.length === 12 ? concat(iv, new Uint8Array(4)) : iv;
-  const ck = await crypto.subtle.importKey("raw", metaKey, "AES-CTR", false, ["decrypt"]);
-  const backupId = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-CTR", counter, length: 32 }, ck, ct));
-  log(T("bid"));
-  const mk = await hkdf(backupKey, 64, concat(INFO_MSG_PREFIX, backupId));
-  const hmacKey = mk.subarray(0, 32), aesKey = mk.subarray(32);
-
-  DIAG.step = "hmac"; await pause();
-  const main = new Uint8Array(await snap.main.arrayBuffer());
-  if (td.decode(main.subarray(0, 8)) === "SBACKUP\x01") throw new Error(T("fs"));
-  const body = main.subarray(0, main.length - 32), tag = main.subarray(main.length - 32);
-  if (!(await hmacOk(hmacKey, body, tag))) throw new Error(T("badKey"));
-  log(T("mac"));
-  DIAG.step = "aes";
-  const plain = stripPkcs7(await cbcRaw(aesKey, main.subarray(0, 16), main.subarray(16, main.length - 32)));
-  DIAG.step = "gzip";
-  const raw = await gunzip(plain); DIAG.raw = raw.length; DIAG.step = "trames";
-  log(`${T("gz")} ${(raw.length / 1048576).toFixed(1)} ${LANG === "fr" ? "Mo" : "MB"}`);
-
-  const M = newModel(); let p = 0, n = 0, first = true;
-  let tick = performance.now();
-  while (p < raw.length) {
-    let len, q;
-    try { [len, q] = rv(raw, p); } catch (e) { DIAG.bad = (DIAG.bad || 0) + 1; break; }
-    if (q + len > raw.length) { DIAG.bad = (DIAG.bad || 0) + 1; break; } // fin tronquée : on garde ce qui est lu
-    p = q; const chunk = raw.subarray(p, p + len); p += len;
-    try {
-      if (first) { M.info = dec(chunk, "BackupInfo"); first = false; }
-      else { const fr = dec(chunk, "Frame"); if (fr.recipient || fr.chat || fr.chatItem) addFrame(M, fr); else if (chunk.length) { const f = chunk[0] >> 3; DIAG.unknown = DIAG.unknown || {}; DIAG.unknown[f] = (DIAG.unknown[f] || 0) + 1; } n++; }
-    } catch (e) { DIAG.bad = (DIAG.bad || 0) + 1; }
-    if ((n & 255) === 0 && performance.now() - tick > 40) { status(`${T("working")} ${Math.floor(p / raw.length * 100)} %`); await pause(); tick = performance.now(); }
-  }
-  DIAG.frames = n;
-  log(`${n.toLocaleString(LANG)} ${T("frames")}`);
-  return M;
-}
-
-async function openJsonl(file) {
-  log(T("jsonl"));
-  const M = newModel(); const text = await file.text(); let first = true;
-  for (const line of text.split("\n")) {
-    if (!line.trim()) continue;
-    let o; try { o = JSON.parse(line); } catch (e) { continue; }
-    if (first && (o.version != null || o.backupTimeMs != null)) { M.info = o; first = false; continue; }
-    first = false; addFrame(M, o);
-  }
-  MEDIA = indexMedia(FILES, true);
-  return M;
-}
-
-$("#form").addEventListener("submit", async e => {
-  e.preventDefault();
-  logEl.innerHTML = "";
-  if (!window.crypto || !crypto.subtle || typeof DecompressionStream === "undefined") return status(T("noCrypto"), "err");
-  if (!FILES.length) return status(T("needFiles"), "err");
-  if (FILES.some(f => /\.backup$/i.test(f.name)) && !FILES.some(f => f.name === "main")) return status(T("oldfmt"), "err");
-  $("#go").disabled = true; status(T("working")); DIAG = { step: "debut" }; $("#diag").hidden = false;
-  try {
-    const jsonl = FILES.find(f => /\.jsonl$/i.test(f.name));
-    const M = jsonl && !FILES.some(f => f.name === "main") ? await openJsonl(jsonl) : await openV2($("#aep").value);
-    if ($("#wipe").checked) $("#aep").value = "";
-    mediaCache.forEach(u => { if (u && u.startsWith && u.startsWith("blob:")) URL.revokeObjectURL(u); }); mediaCache.clear();
-    MODEL = M; CUR = null; SHOWN = 300;
-    DIAG.ok = true; DIAG.step = "fin"; status(T(M.nItems ? "done" : "emptyBackup"), "ok"); renderAll();
-    document.querySelector(".viewer").scrollIntoView({ behavior: "smooth", block: "start" });
-  } catch (err) { DIAG.ok = false; DIAG.error = String(err && err.name || "") + ": " + String(err && err.message || err); status(err && err.message ? err.message : String(err), "err"); }
+drop.addEventListener("drop", async event => {
+  event.preventDefault();
+  drop.classList.remove("over");
+  reset(false);
+  const job = new AbortController();
+  selectionJob = job;
   updGo();
+  try {
+    const selection = await droppedFiles(event.dataTransfer, job.signal);
+    if (selectionJob === job && !job.signal.aborted) setFiles(selection);
+  } catch (error) {
+    if (selectionJob === job) status(T("errors")[safeCode(error)] || T("errors").read, "err");
+  } finally {
+    if (selectionJob === job) selectionJob = null;
+    updGo();
+  }
 });
+$("#form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (loadJob || selectionJob || !files.length) return;
+  const selection = files;
+  clearOpened();
+  const job = new AbortController(), stats = createStats();
+  const input = $("#aep").value;
+  if ($("#wipe").checked) $("#aep").value = "";
+  loadJob = job;
+  diagnostic = { stats, code: null, outcome: "working" };
+  refreshDiagnostic();
+  logEl.replaceChildren();
+  status(T("working"));
+  updGo();
+  function progress(stage) {
+    const entry = document.createElement("li");
+    entry.textContent = T("stage")[stage];
+    logEl.appendChild(entry);
+  }
+  try {
+    await pause();
+    const result = await open(selection, input, { signal: job.signal, stats, progress });
+    job.signal.throwIfAborted();
+    MODEL = result.model;
+    MEDIA = result.media;
+    CUR = null;
+    WINDOW_END = null;
+    diagnostic = { stats, code: null, outcome: result.partial ? "partial" : "ok" };
+    if (result.partial) status(T("partial") + " " + omits(stats), "partial");
+    else status(T(MODEL.nItems ? "done" : "emptyBackup"), "ok");
+    renderAll();
+    document.querySelector(".viewer").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (error) {
+    if (!job.signal.aborted) {
+      const code = safeCode(error);
+      diagnostic = { stats, code, outcome: "error" };
+      status(T("errors")[code] || T("errors").read, "err");
+    }
+  } finally {
+    if (loadJob === job) {
+      loadJob = null;
+      refreshDiagnostic();
+      updGo();
+    }
+  }
+});
+
+
 
 /* ---------- exemple affiché au chargement ---------- */
 function sample() {
@@ -553,7 +638,15 @@ function sample() {
   return M;
 }
 
-if (location.protocol !== "file:" && "serviceWorker" in navigator) navigator.serviceWorker.register(SW_URL).catch(() => {});
+if (location.protocol !== "file:" && "serviceWorker" in navigator) navigator.serviceWorker.register(SW_URL, { updateViaCache: "none" }).catch(() => {});
+if (location.protocol !== "file:") {
+  for (const link of document.querySelectorAll('#verifier [data-free-download]')) {
+    link.href = new URL("/version-hors-ligne.zip", location.origin).href;
+  }
+  for (const link of document.querySelectorAll('#verifier a[href$="/SHA256SUMS"]')) {
+    link.href = new URL("/SHA256SUMS", location.origin).href;
+  }
+}
 setLang(LANG);
 MODEL = sample(); renderAll();
 updGo();

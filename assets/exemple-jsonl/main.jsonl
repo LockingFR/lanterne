@@ -1,0 +1,7 @@
+{"version": 1, "backupTimeMs": 1764000000000}
+{"recipient": {"id": 17, "contact": {"aci": "AAECAwQFBgcICQoLDA0ODw==", "profileGivenName": "Contact synthétique"}}}
+{"recipient": {"id": 18, "group": {"masterKey": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", "snapshot": {"title": {"title": "Groupe de test"}}}}}
+{"chat": {"id": 12, "recipientId": 17}}
+{"chat": {"id": 13, "recipientId": 18}}
+{"chatItem": {"chatId": 12, "authorId": 17, "dateSent": 1764000001000, "incoming": {}, "standardMessage": {"text": {"body": "Conversation fictive"}, "reactions": [{"emoji": "★", "authorId": 17}]}}}
+{"chatItem": {"chatId": 13, "authorId": 17, "dateSent": 1764000005000, "incoming": {}, "standardMessage": {"text": {"body": "Un exemple lisible hors ligne"}, "reactions": [{"emoji": "★", "authorId": 17}]}}}

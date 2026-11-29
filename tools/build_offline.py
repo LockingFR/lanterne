@@ -6,6 +6,7 @@ Le zip ne contient que les fichiers publics et un SHA256SUMS interne. Il est rep
 ordre fixe, aucune compression. dist/site contient exactement les mêmes fichiers publics, plus _headers.
 """
 import hashlib, os, shutil, sys, zipfile
+from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from site_files import ROOT, public_files, version
 
@@ -17,7 +18,11 @@ def sums(pairs):
 def main():
     name = f"lanterne-offline-v{version()}"
     dist = os.path.join(ROOT, "dist"); site = os.path.join(dist, "site")
-    shutil.rmtree(dist, ignore_errors=True); os.makedirs(site, exist_ok=True)
+    target = Path(dist).resolve()
+    if target.parent != Path(ROOT).resolve() or target.name != "dist":
+        raise ValueError("Unsafe offline output path")
+    shutil.rmtree(target, ignore_errors=True)
+    os.makedirs(site, exist_ok=True)
     files = []
     for p in public_files():
         with open(os.path.join(ROOT, p), "rb") as f:

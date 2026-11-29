@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en" data-l="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob:; worker-src 'self'; manifest-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Find your Signal recovery key and identify your backup format · Lanterne</title>
+<meta name="description" content="Check which key matches your local Signal backup, older Android file or Signal Secure Backup.">
+<link rel="canonical" href="https://lanterne-backup.com/en/signal-backup-formats-and-keys/">
+<link rel="alternate" hreflang="fr" href="https://lanterne-backup.com/formats-cles-sauvegarde-signal/">
+<link rel="alternate" hreflang="en" href="https://lanterne-backup.com/en/signal-backup-formats-and-keys/">
+<link rel="alternate" hreflang="x-default" href="https://lanterne-backup.com/en/signal-backup-formats-and-keys/">
+<meta property="og:title" content="Find your Signal recovery key and identify your backup format">
+<meta property="og:description" content="Check which key matches your local Signal backup, older Android file or Signal Secure Backup.">
+<meta property="og:url" content="https://lanterne-backup.com/en/signal-backup-formats-and-keys/">
+<meta property="og:type" content="article">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://lanterne-backup.com/assets/og.png">
+<script src="../../assets/lang.js"></script>
+<link rel="icon" href="../../assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/style.css">
+<meta name="theme-color" content="#0d6b5c">
+</head>
+<body>
+<div class="wrap">
+<header class="top"><div class="brand"><a href="../../en/"><img src="../../assets/icon.svg" alt="" width="26" height="26">Lanterne</a></div></header>
+<main class="article">
+<h1>Find your Signal recovery key and identify your backup format</h1>
+<p class="lead">Check which key matches your local Signal backup, older Android file or Signal Secure Backup.</p>
+<p>Start in the backup settings on the device that created the archive. A recovery key matches a specific backup workflow. Your Signal PIN and registration code serve other purposes.</p>
+<table><thead><tr><th scope="col">File or service</th><th scope="col">What to check</th></tr></thead><tbody><tr><td>Recent local folder with main and metadata</td><td>Qualified v2 structure. Use the recovery key for that particular backup.</td></tr><tr><td>Older Android .backup file</td><td>Look for the 30-digit passphrase and use software that supports that legacy format.</td></tr><tr><td>Signal Secure Backups</td><td>Follow Signal’s restore workflow. A 64-character key by itself does not provide a local folder.</td></tr><tr><td>Plain chat export</td><td>Handle it as readable data and confirm the input format in your viewer.</td></tr></tbody></table>
+<p>If the key or the files are missing, first check whether the original device can still open the chats. Preserve the files you have and keep keys out of support tickets. <a href="https://support.signal.org/hc/en-us/articles/10074659364122-Backups-and-Device-Transfers-on-Signal">Signal backup options</a> · <a href="https://support.signal.org/hc/en-us/articles/360007059752-Backup-and-Restore-Messages">Legacy Android help</a></p>
+<p>Signal also documents folders with backup.db, attachments and manifest.json. Those folders are outside Lanterne’s verified compatibility. A 64-character key alone cannot identify the format. <a href="https://support.signal.org/hc/en-us/articles/10066926526362-Android-On-device-Backups">Current Android backup documentation</a></p>
+
+<p>To read text on a phone without a folder picker, choose <code>main</code> and <code>metadata</code> together. To include media, move the entire folder to a computer. See the <a href="../../en/#limites">reader limits</a> for accepted sizes.</p>
+<p class="callout">Never give your recovery key to anyone who asks for it by message or phone, even if they claim to work for Signal. Together with the backup, it unlocks all your messages.</p>
+<p><small>Menu labels can vary between versions. Reference: <a href="https://support.signal.org/hc/en-us/articles/10074659364122-Backups-and-Device-Transfers-on-Signal">Signal support</a>.</small></p>
+<a class="cta" href="../../en/#outil">Open my backup</a>
+<p class="related"><a href="../../en/signal-backup-android/">Signal backup on Android: create it and read it</a> · <a href="../../en/signal-backup-iphone/">Signal backup on iPhone: create it and read it</a> · <a href="../../en/signal-backup-desktop/">Signal Desktop backup: create it and read it</a> · <a href="../../en/read-signal-backup/">Read a Signal backup on your computer</a> · <a href="../../en/signal-restore-failed/">What to do when a Signal backup will not restore</a> · <a href="../../en/read-signal-jsonl-export/">Open a Signal chat export in JSON or JSONL</a></p>
+<p><small>Lanterne is not affiliated with Signal Technology Foundation. <a hreflang="fr" href="../../formats-cles-sauvegarde-signal/">Version française</a></small></p>
+</main>
+</div>
+</body>
+</html>

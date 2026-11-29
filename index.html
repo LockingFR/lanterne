@@ -12,7 +12,7 @@
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#0d6b5c">
 <title>Lanterne, lecteur de sauvegardes Signal</title>
-<meta name="description" content="Lisez votre sauvegarde locale Signal (nouveau format, Android, iPhone, Desktop) sur ordinateur avec votre clé de récupération. Déchiffrement 100 % dans le navigateur, rien n'est envoyé.">
+<meta name="description" content="Lisez une sauvegarde locale Signal v2 contenant main et metadata sur ordinateur avec votre clé de récupération. Déchiffrement 100 % dans le navigateur, rien n'est envoyé.">
 <meta name="robots" content="index,follow">
 <meta property="og:title" content="Lanterne : lire une sauvegarde Signal dans le navigateur">
 <meta property="og:description" content="Déchiffrez et parcourez vos sauvegardes locales Signal hors ligne, avec votre clé de récupération. Aucun envoi de données.">
@@ -27,7 +27,7 @@
 {"@type":"SoftwareApplication","name":"Lanterne","applicationCategory":"UtilitiesApplication","operatingSystem":"Web browser","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"description":"Lecteur de sauvegardes locales Signal (format v2) qui déchiffre tout dans le navigateur avec la clé de récupération.","inLanguage":["fr","en"]},
 {"@type":"FAQPage","mainEntity":[
 {"@type":"Question","name":"Ma clé de récupération quitte-t-elle mon ordinateur ?","acceptedAnswer":{"@type":"Answer","text":"Non. Le déchiffrement se fait avec l'API WebCrypto de votre navigateur. La page ne fait aucune requête réseau pendant l'analyse et fonctionne hors connexion."}},
-{"@type":"Question","name":"Quelles sauvegardes Signal sont prises en charge ?","acceptedAnswer":{"@type":"Answer","text":"Les sauvegardes locales du nouveau format (dossier contenant main, metadata et files), créées par Signal 8.30 et plus récent sur Android, iPhone ou Desktop, ainsi que l'export en clair main.jsonl à titre expérimental. L'ancien fichier .backup d'Android protégé par 30 chiffres n'est pas pris en charge."}},
+{"@type":"Question","name":"Quelles sauvegardes Signal sont prises en charge ?","acceptedAnswer":{"@type":"Answer","text":"Lanterne lit les sauvegardes locales v2 contenant main et metadata. Le dossier files permet de lire les médias. L'export main.jsonl est expérimental. Les sauvegardes distantes et les anciens fichiers .backup ne sont pas pris en charge."}},
 {"@type":"Question","name":"Pourquoi le message « clé incorrecte » ?","acceptedAnswer":{"@type":"Answer","text":"La clé de récupération ne correspond pas à cette sauvegarde : vérifiez les 64 caractères, ou choisissez une sauvegarde plus récente si vous avez changé de clé."}},
 {"@type":"Question","name":"Lanterne est-il affilié à Signal ?","acceptedAnswer":{"@type":"Answer","text":"Non. Lanterne est un outil indépendant. Signal est une marque de Signal Technology Foundation."}}
 ]}]}
@@ -51,11 +51,11 @@
   <div class="hero"><div class="hero-txt">
     <h1 data-l="fr">Relisez votre sauvegarde Signal <em>sans téléphone</em>, dans votre navigateur.</h1>
     <h1 data-l="en">Read your Signal backup <em>without a phone</em>, right in your browser.</h1>
-    <p data-l="fr">Choisissez le dossier de sauvegarde locale créé par Signal (Android, iPhone ou Desktop), entrez votre clé de récupération de 64 caractères : vos conversations, photos et vocaux s'affichent. Tout est déchiffré sur votre appareil, rien n'est envoyé.</p>
-    <p data-l="en">Pick the local backup folder Signal created (Android, iPhone or Desktop), enter your 64-character recovery key, and your chats, photos and voice notes appear. Everything is decrypted on your device; nothing is uploaded.</p>
+    <p data-l="fr">Choisissez une sauvegarde locale Signal v2 contenant main et metadata. Après saisie de la clé de récupération, lisez vos conversations et les médias disponibles. Le déchiffrement se fait sur votre appareil.</p>
+    <p data-l="en">Choose a local Signal v2 backup containing main and metadata. Enter the recovery key to read chats and available media. Decryption takes place on your device.</p>
     <div class="actions">
       <a class="cta" href="#outil"><span data-l="fr">Ouvrir ma sauvegarde</span><span data-l="en">Open my backup</span></a>
-      <a class="ghost" href="https://github.com/LockingFR/lanterne"><span data-l="fr">Voir le code source</span><span data-l="en">View the source code</span></a>
+      <a class="ghost" href="#verifier"><span data-l="fr">Version hors ligne</span><span data-l="en">Offline version</span></a>
     </div>
     </div>
     <svg class="lantern" viewBox="0 0 420 400" aria-hidden="true">
@@ -90,31 +90,39 @@
           <span class="lbl" data-l="fr">1 · Dossier de sauvegarde</span><span class="lbl" data-l="en">1 · Backup folder</span>
           <div class="drop" id="drop">
             <div class="row2">
-              <label class="btn small" for="dirInput"><span data-l="fr">Choisir le dossier</span><span data-l="en">Choose folder</span></label>
-              <label class="btn small" for="fileInput"><span data-l="fr">Choisir des fichiers</span><span data-l="en">Choose files</span></label>
+              <button type="button" class="btn small" id="pickDir"><span data-l="fr">Choisir le dossier</span><span data-l="en">Choose folder</span></button>
+              <button type="button" class="btn small" id="pickFiles"><span data-l="fr">Choisir des fichiers</span><span data-l="en">Choose files</span></button>
             </div>
-            <input type="file" id="dirInput" webkitdirectory directory multiple>
-            <input type="file" id="fileInput" multiple>
+            <input type="file" id="dirInput" webkitdirectory directory multiple tabindex="-1" hidden>
+            <input type="file" id="fileInput" multiple tabindex="-1" hidden>
             <small data-l="fr">Le dossier qui contient <code>files</code> et un sous-dossier daté avec <code>main</code> et <code>metadata</code>. Sur téléphone, choisissez au moins <code>main</code> et <code>metadata</code> (sans médias). Export en clair : <code>main.jsonl</code>.</small>
             <small data-l="en">The folder holding <code>files</code> and a dated subfolder with <code>main</code> and <code>metadata</code>. On a phone, pick at least <code>main</code> and <code>metadata</code> (no media). Plaintext export: <code>main.jsonl</code>.</small>
-            <div class="picked" id="picked"></div>
+            <div class="picked" id="picked" aria-live="polite"></div>
           </div>
         </div>
 
         <div class="step">
           <label for="aep"><span data-l="fr">2 · Clé de récupération</span><span data-l="en">2 · Recovery key</span></label>
-          <textarea id="aep" spellcheck="false" autocapitalize="characters" placeholder="ABCD EFGH IJKL MNOP …"></textarea>
+          <textarea id="aep" spellcheck="false" autocorrect="off" autocomplete="off" maxlength="160" autocapitalize="characters" placeholder="ABCD EFGH IJKL MNOP …"></textarea>
           <div class="keymeta"><span id="keycount">0 / 64</span><span data-l="fr">Signal › Réglages › Sauvegardes</span><span data-l="en">Signal › Settings › Backups</span></div>
-          <label class="check"><input type="checkbox" id="wipe" checked> <span data-l="fr">Effacer la clé du champ après le déchiffrement</span><span data-l="en">Clear the key field after decryption</span></label>
+          <label class="check"><input type="checkbox" id="wipe" checked> <span data-l="fr">Effacer la clé du champ dès le début de la lecture</span><span data-l="en">Clear the key field when reading starts</span></label>
         </div>
 
         <button class="btn primary" id="go" type="submit" disabled><span data-l="fr">Déchiffrer et afficher</span><span data-l="en">Decrypt and view</span></button>
+        <div class="row2 reader-actions">
+          <button class="btn small" id="reset" type="button"><span data-l="fr">Réinitialiser</span><span data-l="en">Reset reader</span></button>
+          <button class="btn small" id="cancel" type="button" hidden><span data-l="fr">Annuler la lecture</span><span data-l="en">Cancel reading</span></button>
+        </div>
         <div class="status" id="status" role="status" aria-live="polite"></div>
         <ul class="log" id="log"></ul>
-        <button type="button" class="btn small" id="diag" hidden><span data-l="fr">Copier le diagnostic (sans contenu)</span><span data-l="en">Copy diagnostic (no content)</span></button>
+        <details id="diagDetails" hidden>
+          <summary><span data-l="fr">Diagnostic technique</span><span data-l="en">Technical diagnostic</span></summary>
+          <pre id="diagPreview" class="diagnostic"></pre>
+          <button type="button" class="btn small" id="diag"><span data-l="fr">Copier le diagnostic</span><span data-l="en">Copy diagnostic</span></button>
+        </details>
 
-        <p class="lockline" data-l="fr">Signal ne vous demandera jamais cette clé. Lanterne non plus ne l'envoie nulle part : coupez votre connexion avant de déchiffrer, l'outil fonctionne pareil.</p>
-        <p class="lockline" data-l="en">Signal will never ask for this key. Lanterne never sends it anywhere either: go offline before decrypting and the tool works the same.</p>
+        <p class="lockline" data-l="fr">Vous pouvez couper votre connexion avant de déchiffrer. Réinitialiser retire les données de cette page. Vos fichiers enregistrés et votre presse-papiers restent sous votre contrôle.</p>
+        <p class="lockline" data-l="en">You can disconnect before decrypting. Reset clears this page. Saved files and the system clipboard are under your control.</p>
       </form>
 
       <div class="viewer">
@@ -143,11 +151,11 @@
   <section class="band trust">
     <div class="cols">
       <div><h3 data-l="fr">Rien ne sort de votre appareil</h3><h3 data-l="en">Nothing leaves your device</h3>
-        <p data-l="fr">Le déchiffrement utilise WebCrypto, intégré à votre navigateur. Pas de serveur, pas de compte, pas de cookie de suivi sur cette page.</p>
-        <p data-l="en">Decryption uses WebCrypto, built into your browser. No server, no account, no tracking cookie on this page.</p></div>
+        <p data-l="fr">Le déchiffrement utilise WebCrypto, intégré à votre navigateur. Les données de sauvegarde restent dans le navigateur. La lecture gratuite s’utilise sans compte Lanterne.</p>
+        <p data-l="en">Decryption uses WebCrypto, built into your browser. Backup contents remain in your browser. The free reader requires no Lanterne account.</p></div>
       <div><h3 data-l="fr">Le nouveau format Signal</h3><h3 data-l="en">Signal's new format</h3>
-        <p data-l="fr">Depuis Signal 8.30 (septembre 2026), les sauvegardes locales sont un dossier chiffré commun à Android, iPhone et Desktop. Les anciens outils ne le lisent pas.</p>
-        <p data-l="en">Since Signal 8.30 (September 2026), local backups are an encrypted folder shared by Android, iPhone and Desktop. Older tools can't read it.</p></div>
+        <p data-l="fr">Lecteur pour les sauvegardes locales v2 contenant <code>main</code> et <code>metadata</code>. <code>main.jsonl</code> est expérimental. Les sauvegardes cloud et l’ancien format <code>.backup</code> ne sont pas compatibles.</p>
+        <p data-l="en">Reads local v2 backups containing <code>main</code> and <code>metadata</code>. <code>main.jsonl</code> is experimental. Cloud backups and legacy <code>.backup</code> files are unsupported.</p></div>
       <div><h3 data-l="fr">Quand la restauration échoue</h3><h3 data-l="en">When restoring fails</h3>
         <p data-l="fr">Téléphone perdu, restauration refusée, ancien appareil hors service : vous pouvez au moins relire et exporter vos messages.</p>
         <p data-l="en">Lost phone, failed restore, dead old device: you can at least read and export your messages.</p></div>
@@ -177,14 +185,74 @@
     <p class="callout" data-l="en"><strong>The safest choice: the offline version.</strong> A website can change between visits. The offline version stays the same once downloaded: check its fingerprint, disconnect from the network, then open <code>index.html</code>.</p>
     <div class="cols">
       <div><h3 data-l="fr">Version hors ligne</h3><h3 data-l="en">Offline version</h3>
-        <p data-l="fr">Un fichier zip à extraire en entier, sans installation ni serveur. <a href="https://github.com/LockingFR/lanterne/releases/latest">Télécharger sur GitHub</a></p>
-        <p data-l="en">A zip file to extract in full, with nothing to install and no server. <a href="https://github.com/LockingFR/lanterne/releases/latest">Download from GitHub</a></p></div>
+        <p data-l="fr">Un fichier zip à extraire en entier, sans installation ni serveur. <a href="https://lanterne-backup.com/version-hors-ligne.zip" data-free-download>Télécharger le ZIP</a></p>
+        <p data-l="en">A zip file to extract in full, with nothing to install and no server. <a href="https://lanterne-backup.com/version-hors-ligne.zip" data-free-download>Download the ZIP</a></p></div>
       <div><h3 data-l="fr">Empreintes SHA-256</h3><h3 data-l="en">SHA-256 fingerprints</h3>
-        <p data-l="fr">Celles du zip et de chaque fichier : <a href="https://github.com/LockingFR/lanterne/releases/latest/download/SHA256SUMS">SHA256SUMS</a>. Le script <a href="https://github.com/LockingFR/lanterne/blob/main/tools/verify-deployment.py">verify-deployment</a> compare ce site à la version publiée.</p>
-        <p data-l="en">For the zip and every file in it: <a href="https://github.com/LockingFR/lanterne/releases/latest/download/SHA256SUMS">SHA256SUMS</a>. The <a href="https://github.com/LockingFR/lanterne/blob/main/tools/verify-deployment.py">verify-deployment</a> script compares this site with the published release.</p></div>
+        <p data-l="fr">Empreinte du ZIP : <a href="https://lanterne-backup.com/SHA256SUMS">SHA256SUMS</a>. Les empreintes des fichiers sont incluses dans le ZIP.</p>
+        <p data-l="en">ZIP checksum: <a href="https://lanterne-backup.com/SHA256SUMS">SHA256SUMS</a>. Checksums for individual files are included in the ZIP.</p></div>
       <div><h3 data-l="fr">Limites et sécurité</h3><h3 data-l="en">Limits and security</h3>
         <p data-l="fr">Ce que Lanterne protège, ce qu'elle ne protège pas et comment signaler une faille : <a href="https://github.com/LockingFR/lanterne/blob/main/SECURITY.md#français">SECURITY.md</a></p>
         <p data-l="en">What Lanterne protects, what it doesn't, and how to report a vulnerability: <a href="https://github.com/LockingFR/lanterne/blob/main/SECURITY.md">SECURITY.md</a></p></div>
+    </div>
+  </section>
+
+  <section class="band" id="limites">
+    <h2 class="sec-h"><span data-l="fr">Limites de lecture</span><span data-l="en">Reading limits</span></h2>
+    <p data-l="fr">Sur ordinateur, ouvrez le dossier complet pour lire les médias. Sur téléphone, vous pouvez sélectionner <code>main</code> et <code>metadata</code> ensemble si le sélecteur ne propose pas les dossiers. Lanterne affiche alors les conversations sans les médias.</p>
+    <p data-l="en">On a computer, open the entire folder to read media. When the picker on your phone cannot select folders, choose <code>main</code> and <code>metadata</code> together to read conversations without their media.</p>
+    <p data-l="fr">Le lecteur accepte au maximum un fichier <code>main</code> ou JSONL de 64 Mio, 128 Mio après décompression et 200 000 trames. Un média est limité à 24 Mio. Le diagnostic indique combien d’éléments ont été ignorés. Les exports sont en clair et ne remplacent pas votre sauvegarde d’origine.</p>
+    <p data-l="en">The reader accepts a <code>main</code> or JSONL file up to 64 MiB, 128 MiB expanded and 200,000 frames. Individual media files are limited to 24 MiB. The diagnostic counts omitted items. Exports contain plaintext. Keep your original backup.</p>
+  </section>
+
+  <section class="band" id="pro" aria-labelledby="pro-title">
+    <div class="pro-offer">
+      <div class="pro-copy">
+        <h2 class="sec-h" id="pro-title">Lanterne Pro</h2>
+        <p class="pro-lead" data-l="fr">Préparez vos archives Signal en une seule fois.</p>
+        <p class="pro-lead" data-l="en">Prepare your Signal archives in one pass.</p>
+        <p data-l="fr">Exportez plusieurs conversations avec leurs médias disponibles. Masquez les éléments choisis dans les fichiers de sortie, ou fusionnez des sauvegardes du même compte en gardant les conflits visibles.</p>
+        <p data-l="en">Export multiple conversations with their available attachments. Mask selected details in the output files, or merge backups from the same account while keeping conflicting messages visible.</p>
+        <div class="pro-actions">
+          <span class="pro-preview-note" data-l="fr">Offre prévue · vente fermée</span>
+          <span class="pro-preview-note" data-l="en">Planned offer · sales closed</span>
+          <a class="pro-free" href="#verifier" data-free-download data-l="fr">Télécharger le lecteur gratuit</a>
+          <a class="pro-free" href="#verifier" data-free-download data-l="en">Download the free reader</a>
+        </div>
+      </div>
+      <figure class="pro-example">
+        <figcaption>
+          <span data-l="fr">Exemple fictif</span><span data-l="en">Sample archive</span>
+          <code>lanterne-archives.zip</code>
+        </figcaption>
+        <dl>
+          <div>
+            <dt><span data-l="fr">Export groupé</span><span data-l="en">Batch export</span></dt>
+            <dd class="pro-files"><code>conversations/0001.html</code><code>conversations/0002.html</code><code>medias/00001.png</code><code>rapport.json</code></dd>
+          </div>
+          <div>
+            <dt><span data-l="fr">Masquage à l’export</span><span data-l="en">Masking on export</span></dt>
+            <dd data-l="fr">Auteur 1 · Contact : <mark>[masqué]</mark></dd>
+            <dd data-l="en">Author 1 · Contact: <mark>[masked]</mark></dd>
+          </div>
+          <div>
+            <dt><span data-l="fr">Fusion de deux sources</span><span data-l="en">Two sources merged</span></dt>
+            <dd data-l="fr">1 doublon retiré · 1 conflit conservé</dd>
+            <dd data-l="en">1 duplicate removed · 1 conflict kept</dd>
+          </div>
+        </dl>
+      </figure>
+    </div>
+    <div class="pro-notes">
+      <div>
+        <h3><span data-l="fr">Formats et taille</span><span data-l="en">Formats and size</span></h3>
+        <p data-l="fr">Sauvegardes locales Signal v2 avec <code>main</code> et <code>metadata</code>. Lecture de <code>main.jsonl</code> expérimentale. Sauvegardes cloud et anciens <code>.backup</code> non pris en charge. Limites Pro : 4 sources, 60 000 trames, 96 Mio décodés et 64 Mio par ZIP. Chaque média est limité à 24 Mio. Ces seuils sont ceux du programme. Les essais de compatibilité portent sur des sauvegardes fictives dans les moteurs Chromium, Firefox et WebKit de Playwright sous Windows.</p>
+        <p data-l="en">Signal local v2 backups with <code>main</code> and <code>metadata</code>. Experimental <code>main.jsonl</code> reading. Cloud backups and legacy <code>.backup</code> files are unsupported. Pro limits: 4 sources, 60,000 frames, 96 MiB decoded and 64 MiB per ZIP. Individual media files are limited to 24 MiB. These are software limits. Compatibility was tested with synthetic backups using Playwright Chromium, Firefox and WebKit on Windows.</p>
+      </div>
+      <div>
+        <h3><span data-l="fr">Avant de partager</span><span data-l="en">Before sharing</span></h3>
+        <p data-l="fr">Le masquage des motifs est approximatif. Les médias conservés restent intacts et les exports sont en clair. Pour créer un PDF, utilisez « Enregistrer en PDF » si le navigateur le propose dans sa fenêtre d’impression.</p>
+        <p data-l="en">Pattern masking is approximate. Retained media is unchanged and exports are unencrypted. To create a PDF, use “Save as PDF” if your browser offers it in its print dialog.</p>
+      </div>
     </div>
   </section>
 
@@ -195,8 +263,8 @@
         <p data-l="fr">Non. Tout se passe dans l'onglet, avec l'API WebCrypto. La page ne fait aucune requête pendant l'analyse : vous pouvez couper le Wi-Fi pour le vérifier. Cette clé protège aussi vos sauvegardes Signal : ne la tapez jamais sur une page qui vous l'a demandée par message.</p>
         <p data-l="en">No. Everything happens inside the tab, with the WebCrypto API. The page makes no requests while it works: turn off Wi-Fi to check. This key also protects your Signal backups, so never type it on a page you were sent a message about.</p></details>
       <details><summary><span data-l="fr">Quelles sauvegardes sont prises en charge ?</span><span data-l="en">Which backups are supported?</span></summary>
-        <p data-l="fr">Les sauvegardes locales au nouveau format (dossier avec <code>main</code>, <code>metadata</code> et <code>files</code>) de Signal 8.30 et plus, sur Android, iPhone et Desktop, et l'export en clair <code>main.jsonl</code> (expérimental). Les sauvegardes dans le cloud (Secure Backups) et l'ancien fichier <code>.backup</code> d'Android à 30 chiffres ne sont pas pris en charge.</p>
-        <p data-l="en">Local backups in the new format (folder with <code>main</code>, <code>metadata</code> and <code>files</code>) from Signal 8.30 and later, on Android, iPhone and Desktop, plus the plaintext <code>main.jsonl</code> export (experimental). Cloud Secure Backups and the old 30-digit Android <code>.backup</code> file are not supported.</p></details>
+        <p data-l="fr">Les sauvegardes locales v2 contenant <code>main</code> et <code>metadata</code>. Le dossier <code>files</code> permet de lire les médias disponibles. L'export en clair <code>main.jsonl</code> est expérimental. Les sauvegardes dans le cloud (Secure Backups) et l'ancien fichier <code>.backup</code> d'Android à 30 chiffres ne sont pas pris en charge.</p>
+        <p data-l="en">Local v2 backups containing <code>main</code> and <code>metadata</code>. Keep the <code>files</code> directory to read available media. Plaintext <code>main.jsonl</code> reading is experimental. Cloud Secure Backups and the old 30-digit Android <code>.backup</code> file are not supported.</p></details>
       <details><summary><span data-l="fr">Pourquoi « clé incorrecte » ?</span><span data-l="en">Why "wrong key"?</span></summary>
         <p data-l="fr">La signature HMAC du fichier <code>main</code> ne correspond pas à la clé saisie. Vérifiez les 64 caractères (les <code>#</code> et <code>=</code> font partie de la clé), ou ouvrez une sauvegarde plus récente si vous avez régénéré votre clé.</p>
         <p data-l="en">The <code>main</code> file's HMAC doesn't match the key you entered. Check all 64 characters (<code>#</code> and <code>=</code> are part of the key), or open a newer backup if you regenerated your key.</p></details>
@@ -214,12 +282,15 @@
 
   <footer>
     <p data-l="fr">Lanterne est un outil indépendant, non affilié à Signal Technology Foundation. Le code de déchiffrement est une réimplémentation du format documenté par libsignal et par le projet open source signal-backup-decrypt. Vos fichiers et votre clé restent sur votre appareil.</p>
-    <p data-l="fr"><a href="lire-sauvegarde-signal/">Guide : lire une sauvegarde Signal sur ordinateur</a> · <a href="sauvegarde-signal-android/">Android</a> · <a href="sauvegarde-signal-iphone/">iPhone</a> · <a href="sauvegarde-signal-desktop/">Desktop</a> · <a href="restauration-signal-echouee/">Restauration échouée</a> · <a href="confidentialite/">Confidentialité</a> · <a href="#verifier">Vérifier</a> · <a href="https://github.com/LockingFR/lanterne">Code source</a></p>
+    <p data-l="fr"><a href="lire-sauvegarde-signal/">Guide : lire une sauvegarde Signal sur ordinateur</a> · <a href="sauvegarde-signal-android/">Android</a> · <a href="sauvegarde-signal-iphone/">iPhone</a> · <a href="sauvegarde-signal-desktop/">Desktop</a> · <a href="restauration-signal-echouee/">Restauration échouée</a> · <a href="formats-cles-sauvegarde-signal/">Formats et clés</a> · <a href="lire-export-signal-jsonl/">Lire main.jsonl</a> · <a href="confidentialite/">Confidentialité</a> · <a href="#verifier">Vérifier</a> · <a href="https://github.com/LockingFR/lanterne">Code source</a></p>
+    <p data-l="fr"><a href="#pro">Lanterne Pro</a></p>
     <p data-l="en">Lanterne is an independent tool, not affiliated with Signal Technology Foundation. The decryption code reimplements the format documented by libsignal and the open-source signal-backup-decrypt project. Your files and key stay on your device.</p>
-    <p data-l="en"><a href="en/read-signal-backup/">Guide: read a Signal backup on a computer</a> · <a href="en/signal-backup-android/">Android</a> · <a href="en/signal-backup-iphone/">iPhone</a> · <a href="en/signal-backup-desktop/">Desktop</a> · <a href="en/signal-restore-failed/">Failed restore</a> · <a href="en/privacy/">Privacy</a> · <a href="#verifier">Verify</a> · <a href="https://github.com/LockingFR/lanterne">Source code</a></p>
+    <p data-l="en"><a href="en/read-signal-backup/">Guide: read a Signal backup on a computer</a> · <a href="en/signal-backup-android/">Android</a> · <a href="en/signal-backup-iphone/">iPhone</a> · <a href="en/signal-backup-desktop/">Desktop</a> · <a href="en/signal-restore-failed/">Failed restore</a> · <a href="en/signal-backup-formats-and-keys/">Backup formats and keys</a> · <a href="en/read-signal-jsonl-export/">Read main.jsonl</a> · <a href="en/privacy/">Privacy</a> · <a href="#verifier">Verify</a> · <a href="https://github.com/LockingFR/lanterne">Source code</a></p>
+    <p data-l="en"><a href="#pro">Lanterne Pro</a></p>
   </footer>
 </div>
 
+<script src="assets/backup.js" defer></script>
 <script src="assets/app.js" defer></script>
 </body>
 </html>

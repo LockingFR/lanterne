@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools")); sys.path.insert(0, HERE)
 from site_files import public_files, version
 import run_test
 RES = []
-BASE = "http://127.0.0.1:8766"
+BASE = "http://127.0.0.1:8776"
 GOOGLE = "Mozilla/5.0 (Linux; Android 6.0.1) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
 LOCAL = ("blob:", "data:")
 
@@ -68,7 +68,7 @@ async def offline(p, engine, folder):
         if engine == "webkit": print("LIMITE webkit file:// : la CSP ne bloque pas le réseau")
         else: check(f"{engine} file:// : CSP active", await pg.evaluate("""new Promise(r => {
             document.addEventListener('securitypolicyviolation', e => r(e.effectiveDirective === 'connect-src'));
-            fetch('https://example.org/').catch(() => setTimeout(() => r(false), 800)); })"""))
+            fetch('https://offline-probe.invalid/').catch(() => setTimeout(() => r(false), 800)); })"""))
         # navigateur anglais : accueil → anglais → français → guide français
         en = await (await context(locale="en-US")).new_page()
         await en.goto(home, wait_until="commit"); await en.wait_for_timeout(1200)
@@ -122,6 +122,17 @@ async def languages(p):
     await pg.click("#lang-en"); await pg.wait_for_timeout(500)
     check("changer de langue garde la sauvegarde ouverte", pg.url == BASE + "/" and "Voici la photo" in await pg.inner_text("#msgs"))
     await pg.evaluate("navigator.serviceWorker.ready.then(() => 1)"); await pg.wait_for_timeout(800)
+    await pg.evaluate("""async () => {
+        const cache = await caches.open('test-unrelated');
+        await cache.put('/keep', new Response('keep'));
+    }""")
+    names = await pg.evaluate("caches.keys()")
+    cache = next(name for name in names if name.startswith("lanterne-"))
+    keys = await pg.evaluate("async name => (await (await caches.open(name)).keys()).map(req => new URL(req.url).pathname)", cache)
+    await pg.evaluate("fetch('/sample-sensitive-test?opaque=1').catch(() => {})")
+    after = await pg.evaluate("async name => (await (await caches.open(name)).keys()).map(req => new URL(req.url).pathname)", cache)
+    check("service worker : cache sur liste autorisée et GET non approuvé absent",
+          "/assets/backup.js" in keys and "/sample-sensitive-test" not in after and "test-unrelated" in await pg.evaluate("caches.keys()"))
     await cx.set_offline(True); await pg.goto(BASE + "/en/")
     check("service worker : /en/ hors connexion", "Read your Signal" in await pg.inner_text("h1:visible"))
     await b.close()
@@ -131,6 +142,7 @@ def static():
     csp = re.search(r"Content-Security-Policy: (.*)", read("_headers"))[1].strip()
     meta = csp.replace("; frame-ancestors 'none'", "")
     pages = [p for p in public_files() if p.endswith("index.html")]
+    check("Cache-Control no-transform", "no-transform" in read("_headers"))
     check("CSP identique dans les pages et SECURITY.md", all(f'content="{meta}"' in read(p) for p in pages) and csp in read("SECURITY.md"))
     check("aucun chemin absolu dans les pages", not [p for p in pages if re.search(r'(?:href|src)="/', read(p))])
     alt = {}
@@ -146,7 +158,7 @@ async def main():
     name = f"lanterne-offline-v{version()}"; zname = os.path.join(ROOT, "dist", name + ".zip")
     subprocess.run(build, check=True, stdout=subprocess.DEVNULL); first = digest(zname)
     subprocess.run(build, check=True, stdout=subprocess.DEVNULL); check("zip reproductible", first == digest(zname))
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 8766), run_test.H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 8776), run_test.H); threading.Thread(target=srv.serve_forever, daemon=True).start()
     with tempfile.TemporaryDirectory() as tmp:
         tmp = os.path.realpath(tmp); folder = os.path.join(tmp, name)
         with zipfile.ZipFile(zname) as z: z.extractall(tmp)

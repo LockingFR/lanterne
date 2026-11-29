@@ -1,5 +1,6 @@
 """Régénère en/index.html, les guides, les pages de confidentialité et sitemap.xml. Usage : python tools/build_pages.py"""
 import html, json, os, re
+from guides_work import DEMO_JSONL, PAGES_WORK
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = "https://lanterne-backup.com"
 
@@ -40,7 +41,7 @@ def build_en():
     t = t.replace(f'rel="canonical" href="{BASE}/"', f'rel="canonical" href="{BASE}/en/"')
     t = t.replace(f'og:url" content="{BASE}/"', f'og:url" content="{BASE}/en/"')
     t = re.sub(r"<title>.*?</title>", "<title>Lanterne, a reader for Signal local backups</title>", t)
-    desc = "Read your Signal local backup (new format, Android, iPhone, Desktop) on a computer with your recovery key. Decrypted entirely in your browser, nothing is uploaded."
+    desc = "Read a local Signal v2 backup containing main and metadata on a computer with your recovery key. Decrypted entirely in your browser, nothing is uploaded."
     t = re.sub(r'(<meta name="description" content=")[^"]*', lambda m: m[1] + desc, t)
     t = re.sub(r'(og:title" content=")[^"]*', r"\1Lanterne: read a Signal backup in your browser", t)
     t = re.sub(r'(og:description" content=")[^"]*', lambda m: m[1] + desc, t)
@@ -56,11 +57,14 @@ def build_en():
     write("en/index.html", t)
 
 
-CTA = {"fr": '<a class="cta" href="/">Ouvrir ma sauvegarde</a>', "en": '<a class="cta" href="/en/">Open my backup</a>'}
+CTA = {"fr": '<a class="cta" href="/#outil">Ouvrir ma sauvegarde</a>', "en": '<a class="cta" href="/en/#outil">Open my backup</a>'}
 WARN = {"fr": '<p class="callout">Ne donnez jamais votre clé de récupération à quelqu\'un qui vous la demande par message ou par téléphone, même s\'il dit travailler pour Signal. Avec la sauvegarde, elle donne accès à tous vos messages.</p>',
         "en": '<p class="callout">Never give your recovery key to anyone who asks for it by message or phone, even if they claim to work for Signal. Together with the backup, it unlocks all your messages.</p>'}
-NOTE = {"fr": '<p><small>Les libellés des menus peuvent varier selon la version. Référence : l\'<a href="https://support.signal.org/">assistance de Signal</a>.</small></p>',
-        "en": '<p><small>Menu labels can vary between versions. Reference: <a href="https://support.signal.org/">Signal support</a>.</small></p>'}
+NOTE = {"fr": '<p><small>Les libellés des menus peuvent varier selon la version. Référence : l\'<a href="https://support.signal.org/hc/en-us/articles/10074659364122-Backups-and-Device-Transfers-on-Signal">assistance de Signal</a>.</small></p>',
+        "en": '<p><small>Menu labels can vary between versions. Reference: <a href="https://support.signal.org/hc/en-us/articles/10074659364122-Backups-and-Device-Transfers-on-Signal">Signal support</a>.</small></p>'}
+
+BACKUP_LIMITS = {"fr": '<p>Pour lire le texte depuis le téléphone si le sélecteur de dossiers est indisponible, choisissez <code>main</code> et <code>metadata</code> ensemble. Pour inclure les médias, transférez le dossier entier sur ordinateur. La <a href="/#limites">page du lecteur</a> détaille les tailles acceptées.</p>',
+                 "en": '<p>To read text on a phone without a folder picker, choose <code>main</code> and <code>metadata</code> together. To include media, move the entire folder to a computer. See the <a href="/en/#limites">reader limits</a> for accepted sizes.</p>'}
 
 # (chemin fr, chemin en, titre fr, titre en, description fr, description en, corps fr, corps en)
 PAGES = [
@@ -94,7 +98,7 @@ PAGES = [
   "Sauvegarde Signal sur iPhone : la créer et la lire", "Signal backup on iPhone: create it and read it",
   "Créer une sauvegarde locale Signal sur iPhone ou iPad, la transférer sur ordinateur et relire vos messages.",
   "Create a Signal local backup on iPhone or iPad, move it to a computer and read your messages.",
-  """<p>Les sauvegardes sur l'appareil existent sur iPhone et iPad depuis Signal 8.30.</p>
+  """<p>Vérifiez que « Sauvegarde sur l’appareil » apparaît dans Signal. Les options dépendent de la version et de l’appareil. Lanterne lit les dossiers locaux v2 contenant <code>main</code> et <code>metadata</code>.</p>
 <h2>Créer la sauvegarde</h2>
 <ol><li>Ouvrez <strong>Réglages › Sauvegardes › Sauvegarde sur l'appareil</strong>.</li>
 <li>Choisissez un dossier.</li>
@@ -103,7 +107,7 @@ PAGES = [
 <p>Retrouvez le dossier dans l'app Fichiers, puis copiez-le <strong>en entier</strong> vers l'ordinateur, par exemple sur une clé USB ou par AirDrop vers un Mac.</p>
 <h2>La lire</h2>
 <p>Ouvrez Lanterne sur l'ordinateur, choisissez le dossier qui contient <code>files</code>, collez la clé et déchiffrez.</p>""",
-  """<p>On-device backups are available on iPhone and iPad since Signal 8.30.</p>
+  """<p>Check whether Signal shows an On-device backups option. Availability depends on the version and device. Lanterne reads local v2 folders containing <code>main</code> and <code>metadata</code>.</p>
 <h2>Create the backup</h2>
 <ol><li>Open <strong>Settings › Backups › On-device backups</strong>.</li>
 <li>Choose a folder.</li>
@@ -142,25 +146,30 @@ PAGES = [
 <li><strong>Le bon moment.</strong> La restauration se propose pendant l'inscription. Si vous avez passé l'étape, il faut en général recommencer l'inscription. <strong>Attention :</strong> réinstaller efface les messages présents ; ne le faites pas si le téléphone contient des messages non sauvegardés.</li>
 <li><strong>La bonne clé.</strong> Une nouvelle clé n'ouvre pas les anciennes sauvegardes. Signal ne peut pas récupérer une clé perdue.</li></ul>
 <h2>Relire vos messages quand même</h2>
-<p>Gardez une copie intacte du dossier, puis ouvrez-la dans Lanterne. Si elle s'ouvre, la clé est bonne et le fichier des messages est intact. Vous pourrez lire et exporter vos conversations, mais pas les remettre dans Signal.</p>""",
+<p>Gardez une copie intacte du dossier, puis ouvrez-la dans Lanterne. Une ouverture réussie confirme la vérification cryptographique du fichier principal local. Vérifiez le diagnostic pour connaître les éléments omis et conservez la sauvegarde originale pour toute restauration.</p>""",
   """<h2>What to check</h2>
 <ul><li><strong>The right folder.</strong> Select the whole backup folder, not a file inside it.</li>
 <li><strong>The right device.</strong> The folder must be on the phone you're restoring to. If it doesn't show up, restart the phone.</li>
 <li><strong>The right moment.</strong> Restore is offered during registration. If you skipped it, you generally need to register again. <strong>Careful:</strong> reinstalling erases the messages on the phone; don't do it if it holds messages you haven't backed up.</li>
 <li><strong>The right key.</strong> A new key doesn't open older backups. Signal cannot recover a lost key.</li></ul>
 <h2>Read your messages anyway</h2>
-<p>Keep an untouched copy of the folder, then open it in Lanterne. If it opens, the key is right and the message file is intact. You can read and export your chats, but not put them back into Signal.</p>"""),
+<p>Keep an untouched copy of the folder, then open it in Lanterne. A successful open confirms the integrity check on the local main file. Consult the diagnostic for omitted items and keep the original backup for restoration.</p>"""),
  ("confidentialite", "en/privacy", "Confidentialité", "Privacy",
   "Ce que Lanterne fait, et ne fait pas, de vos données.", "What Lanterne does, and doesn't do, with your data.",
-  """<h2>Vos sauvegardes et votre clé</h2><p>Elles restent dans votre navigateur. Lanterne ne les envoie pas et ne les enregistre pas. Fermer ou recharger l'onglet les retire de la page.</p>
+  """<h2>Vos sauvegardes et votre clé</h2><p>Elles restent dans votre navigateur. Lanterne ne les envoie pas et ne les enregistre pas. Réinitialiser le lecteur, fermer ou recharger l’onglet les retire de la page. Ces actions ne suppriment pas les fichiers exportés ni le contenu déjà copié.</p>
 <h2>Ce qui est enregistré sur votre appareil</h2><p>Votre langue, si vous la choisissez, et une copie des fichiers du site pour qu'il fonctionne hors ligne. Les exports que vous créez ne sont pas chiffrés : rangez-les en lieu sûr.</p>
-<h2>Hébergement</h2><p>Le site est hébergé par Cloudflare, qui traite les données techniques nécessaires (dont l'adresse IP) pour livrer les pages et les protéger. Lanterne n'ajoute ni publicité, ni outil d'analyse, ni cookie de suivi.</p>
-<h2>Le bouton de diagnostic</h2><p>Il copie des tailles, des compteurs, l'étape atteinte et la version de votre navigateur. Rien n'est envoyé : vous choisissez de le partager ou non.</p>""",
-  """<h2>Your backups and key</h2><p>They stay in your browser. Lanterne does not send or store them. Closing or reloading the tab removes them from the page.</p>
+<h2>Hébergement</h2><p>Le site est hébergé par Cloudflare, qui traite les données techniques nécessaires (dont l'adresse IP) pour livrer les pages et les protéger. Le code du lecteur n’intègre aucun service d’analyse ou de publicité. Une balise Cloudflare a été observée sur la version publique et son exclusion est prévue sur le lecteur. Les métriques de livraison sont distinctes du traitement local de la sauvegarde.</p>
+<h2>Achat et assistance</h2><p>Les achats de recette passent par un hôte distinct et restent en mode test. Stripe héberge le paiement et Resend remet les confirmations. Le registre d’achat traite l’adresse de contact, le montant, le statut et les droits d’accès au ZIP. Les sauvegardes, clés, messages et médias du lecteur ne circulent pas dans cette chaîne. Le vendeur prévu est E-DInamic après réactivation. Ses coordonnées et les règles de conservation seront confirmées avant l’ouverture.</p>
+<h2>Le bouton de diagnostic</h2><p>Le diagnostic affiche l’étape atteinte, des tailles et des compteurs. Ouvrez son aperçu avant de le copier. Vous choisissez ensuite si vous souhaitez le partager.</p>""",
+  """<h2>Your backups and key</h2><p>They stay in your browser. Lanterne does not send or store them. Resetting the reader or closing or reloading the tab removes them from the page. Saved exports and system clipboard entries remain under your control.</p>
 <h2>What is stored on your device</h2><p>Your language, if you pick one, and a copy of the site's files so it works offline. Exports you create are not encrypted: keep them somewhere safe.</p>
-<h2>Hosting</h2><p>The site is hosted by Cloudflare, which processes the technical data needed (including IP addresses) to deliver and protect pages. Lanterne adds no ads, analytics or tracking cookies.</p>
-<h2>The diagnostic button</h2><p>It copies sizes, counters, the step reached and your browser version. Nothing is sent: you choose whether to share it.</p>"""),
+<h2>Hosting</h2><p>The site is hosted by Cloudflare, which processes the technical data needed (including IP addresses) to deliver and protect pages. The reader code includes no analytics or advertising service. A Cloudflare beacon was observed on the public site and is slated for exclusion from the reader. Hosting metrics are separate from local archive processing.</p>
+<h2>Purchases and support</h2><p>Staging purchases run on a separate host in test mode. Stripe hosts checkout and Resend delivers confirmations. The purchase register handles the contact address, amount, status and ZIP access rights. Reader backups, keys, messages and media stay outside that flow. E-DInamic is planned as the seller following reactivation. Seller details and retention rules will be confirmed before sales open.</p>
+<h2>The diagnostic button</h2><p>The diagnostic shows the stage reached, sizes and counts. Preview it before copying. You decide whether to share it.</p>"""),
 ]
+
+
+PAGES = [page for page in PAGES if page[0] not in {guide[0] for guide in PAGES_WORK}] + PAGES_WORK
 
 
 def build_pages():
@@ -185,6 +194,9 @@ def build_pages():
 <link rel="alternate" hreflang="x-default" href="{BASE}/{en}/">
 <meta property="og:title" content="{html.escape(title)}">
 <meta property="og:description" content="{html.escape(desc)}">
+<meta property="og:url" content="{BASE}/{me}/">
+<meta property="og:type" content="article">
+<meta property="og:locale" content="{'fr_FR' if l == 'fr' else 'en_US'}">
 <meta property="og:image" content="{BASE}/assets/og.png">
 <script src="/assets/lang.js"></script>
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
@@ -198,7 +210,8 @@ def build_pages():
 <h1>{html.escape(title)}</h1>
 <p class="lead">{html.escape(desc)}</p>
 {body}
-{"" if privacy else WARN[l] + chr(10) + NOTE[l]}
+{DEMO_JSONL.get(title, "")}
+{"" if privacy else BACKUP_LIMITS[l] + chr(10) + WARN[l] + chr(10) + NOTE[l]}
 {CTA[l]}
 <p class="related">{rel}</p>
 <p><small>{aff[0]} <a hreflang="{'en' if l == 'fr' else 'fr'}" href="/{en if l == 'fr' else fr}/">{aff[1]}</a></small></p>
@@ -210,7 +223,7 @@ def build_pages():
 
 
 def build_sitemap():
-    urls = ["", "en/", "lire-sauvegarde-signal/", "en/read-signal-backup/"] + [u + "/" for p in PAGES for u in p[:2]]
+    urls = ["", "en/"] + [u + "/" for p in PAGES for u in p[:2]]
     write("sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "".join(f"  <url><loc>{BASE}/{u}</loc></url>\n" for u in urls) + "</urlset>\n")
 
 
